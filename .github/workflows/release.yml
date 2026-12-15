@@ -2,6 +2,7 @@ name: Desktop builds
 on:
   push:
     branches: [main]
+    paths-ignore: ["web/**", ".github/workflows/pages.yml"]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
