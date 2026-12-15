@@ -2,35 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#050505">
-  <meta name="description" content="Mars gives Codex and Claude Code local screen capture over MCP. Available for macOS, Windows and Linux.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06070d">
+  <meta name="description" content="Give Codex and Claude Code local screen capture with Mars. Download for macOS, Windows and Linux.">
   <title>Mars — Screen capture for AI agents</title>
   <link rel="icon" href="../logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./landscape.ts"></script>
 </head>
 <body>
+  <div class="scene" aria-hidden="true"><canvas></canvas></div>
   <nav aria-label="Main">
-    <a class="brand" href="./"><img src="../logo.svg" alt="" width="38" height="38">Mars</a>
+    <a class="brand" href="./"><img src="../logo.svg" alt="" width="36" height="36">Mars</a>
     <a href="https://github.com/duggal1/mars#quick-start">Docs</a>
-    <a href="https://github.com/duggal1/mars"><img src="/icons/github.svg" width="18" height="18" alt="">GitHub</a>
+    <a class="github" href="https://github.com/duggal1/mars"><img src="/icons/github.svg" width="17" height="17" alt="">GitHub</a>
   </nav>
   <main>
     <h1>Let your agent see<br>what you see.</h1>
-    <p>Ask Codex or Claude Code to capture your screen. <br>Mars sends the image straight to the conversation.</p>
-    <h2 id="downloads">Download Mars</h2>
-    <div class="downloads" aria-labelledby="downloads" role="group">
-      <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip" aria-label="Download Mars for macOS, Apple silicon">
-        <span><img alt="" src="/icons/apple.svg">macOS</span><small>Apple silicon</small>
+    <p>Share a screenshot with Codex or Claude Code<br> without leaving the conversation.</p>
+    <div class="downloads" role="group" aria-label="Download Mars">
+      <a class="primary" href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip" aria-label="Download for Mac">
+        <img alt="" src="/icons/apple.svg" width="23" height="23">
+        Download for Mac
       </a>
-      <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip" aria-label="Download Mars for Windows x64, screenshot CLI">
-        <span><img alt="" src="/icons/windows.svg">Windows</span><small>x64 · Screenshot CLI</small>
-      </a>
-      <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz" aria-label="Download Mars for Linux x64, screenshot CLI">
-        <span><img alt="" src="/icons/linux.svg">Linux</span><small>x64 · Screenshot CLI</small>
-      </a>
+      <div class="portable">
+        <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip" aria-label="Download Windows x64 screenshot CLI">
+          <img alt="" src="/icons/windows.svg" width="14" height="14">Windows
+        </a>
+        <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz" aria-label="Download Linux x64 screenshot CLI">
+          <img alt="" src="/icons/linux.svg" width="17" height="17">Linux
+        </a>
+        <span>x64 CLI</span>
+      </div>
     </div>
   </main>
-  <div class="horizon" aria-hidden="true"><div></div></div>
 </body>
 </html>

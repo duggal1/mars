@@ -7,4 +7,4 @@
 - The build resolves serde_json and its dependencies from crates.io. The portable builds also use base64. See docs/licenses/rust.txt.
 - The dot renderer, glass helpers, tokens and component primitives come from design.md.
 - Platform and GitHub marks are from [Simple Icons 11.15.0](https://github.com/simple-icons/simple-icons/tree/11.15.0). The trademarks belong to their respective owners.
-- The website uses Instrument Sans, distributed via Fontsource under the SIL Open Font License. See web/public/instrument-sans-license.txt.
+- The website uses Inter, distributed via Fontsource under the SIL Open Font License. See web/public/inter-license.txt.
