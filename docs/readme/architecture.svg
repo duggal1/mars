@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="390" viewBox="0 0 1120 390" role="img"><title>How an MCP call reaches the native Mac host and its three subsystems.</title><rect x="0" y="0" width="1120" height="390" rx="26" fill="#090909"/><text x="44" y="61" font-family="Menlo, monospace" font-size="16" fill="#fea879">CLIENT</text>
+<text x="44" y="110" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" fill="#f4f4f4">Codex or Claude Code</text>
+<text x="44" y="146" font-family="Helvetica Neue, Arial, sans-serif" font-size="19" fill="#b2b2b2">MCP over stdio</text>
+<text x="336" y="111" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" fill="#b2b2b2">→</text>
+<text x="410" y="61" font-family="Menlo, monospace" font-size="16" fill="#fea879">BRIDGE</text>
+<text x="410" y="110" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" fill="#f4f4f4">Rust executable</text>
+<text x="410" y="146" font-family="Helvetica Neue, Arial, sans-serif" font-size="19" fill="#b2b2b2">JSON-RPC validation</text>
+<text x="702" y="111" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" fill="#b2b2b2">→</text>
+<text x="776" y="61" font-family="Menlo, monospace" font-size="16" fill="#fea879">HOST</text>
+<text x="776" y="110" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" fill="#f4f4f4">Native Mac process</text>
+<text x="776" y="146" font-family="Helvetica Neue, Arial, sans-serif" font-size="19" fill="#b2b2b2">Permissions and routing</text>
+<path d="M930 172v29H194v30 M560 201v30 M930 201v30" stroke="#555" stroke-width="2" fill="none"/>
+<rect x="43" y="232" width="307" height="114" rx="16" fill="#161616"/>
+<text x="65" y="281" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" fill="#f4f4f4">ScreenCaptureKit</text>
+<text x="65" y="315" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" fill="#b2b2b2">WebP or H.264</text>
+<rect x="407" y="232" width="307" height="114" rx="16" fill="#161616"/>
+<text x="429" y="281" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" fill="#f4f4f4">Local library</text>
+<text x="429" y="315" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" fill="#b2b2b2">Media files and SQLite</text>
+<rect x="771" y="232" width="307" height="114" rx="16" fill="#161616"/>
+<text x="793" y="281" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" fill="#f4f4f4">Presentation</text>
+<text x="793" y="315" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" fill="#b2b2b2">WebKit and AVPlayer</text></svg>

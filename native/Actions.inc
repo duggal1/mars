@@ -1,0 +1,143 @@
+static NSMutableDictionary *localTimers;
+static void fireLocal(Str key,Str label,Str kind){
+    [localTimers removeObjectForKey:key];
+    [[NSSound soundNamed:@"Glass"]play];front();
+    emitUI(@{@"notice":[NSString stringWithFormat:@"%@: %@",[kind isEqual:@"alarm"]?@"Alarm":@"Timer done",label]});
+}
+static void scheduleAction(Dict a,Reply done){
+    Str action=str(a[@"action"]),key=str(a[@"id"]),kind=str(a[@"kind"]),label=str(a[@"label"]);
+    if(!label.length)label=kind.capitalizedString;
+    UNUserNotificationCenter *center=UNUserNotificationCenter.currentNotificationCenter;
+    if(!localTimers)localTimers=[NSMutableDictionary dictionary];
+    if([action isEqual:@"list"]){
+        [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *list){
+            NSMutableArray *rows=[NSMutableArray array];
+            for(Str k in localTimers.allKeys){NSMutableDictionary *m=[localTimers[k][@"info"]mutableCopy];m[@"id"]=k;[rows addObject:m];}
+            for(UNNotificationRequest *r in list){
+                NSMutableDictionary *m=[r.content.userInfo mutableCopy];
+                if(m[@"due"]){m[@"id"]=r.identifier;m[@"label"]=r.content.title;[rows addObject:m];}
+            }
+            done(@{@"items":[rows sortedArrayUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"due" ascending:YES]]]});
+        }];return;
+    }
+    if([action isEqual:@"cancel"]){
+        if(!key.length){done(marsError(@"Specify the timer or alarm ID."));return;}
+        NSTimer *t=localTimers[key][@"timer"];[t invalidate];[localTimers removeObjectForKey:key];
+        [center removePendingNotificationRequestsWithIdentifiers:@[key]];
+        [center removeDeliveredNotificationsWithIdentifiers:@[key]];
+        done(@{@"cancelled":key});return;
+    }
+    BOOL snooze=[action isEqual:@"snooze"];
+    double secs=[a[@"seconds"]doubleValue];
+    NSDate *date=snooze||[kind isEqual:@"timer"]?[NSDate dateWithTimeIntervalSinceNow:secs]:[[NSISO8601DateFormatter new]dateFromString:str(a[@"at"])];
+    if(!date||date.timeIntervalSinceNow<.05){done(marsError(@"Choose a future time or positive duration."));return;}
+    if([kind isEqual:@"reminder"]){
+        [events requestFullAccessToRemindersWithCompletion:^(BOOL granted,NSError *e){mainq(^{
+            if(!granted){done(marsError(@"Allow Reminders access in System Settings."));return;}
+            EKReminder *r=[EKReminder reminderWithEventStore:events];
+            r.title=label;r.calendar=events.defaultCalendarForNewReminders;
+            if(!r.calendar){done(marsError(@"Set a default list in Reminders."));return;}
+            r.dueDateComponents=[NSCalendar.currentCalendar components:NSCalendarUnitYear|NSCalendarUnitMonth|NSCalendarUnitDay|NSCalendarUnitHour|NSCalendarUnitMinute|NSCalendarUnitSecond fromDate:date];
+            [r addAlarm:[EKAlarm alarmWithAbsoluteDate:date]];NSError *failure=nil;
+            BOOL saved=[events saveReminder:r commit:YES error:&failure];
+            done(saved?@{@"backend":@"Apple Reminders",@"id":r.calendarItemIdentifier,@"due":@(date.timeIntervalSince1970)}:marsError(failure.localizedDescription));
+        });}];return;
+    }
+    [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert|UNAuthorizationOptionSound completionHandler:^(BOOL granted,NSError *e){
+        if(!granted){
+            // macOS notifications are off for Mars. The timer still works: Mars itself rings and raises its window.
+            mainq(^{
+                Str id2=snooze&&key.length?key:uuid();
+                NSTimer *t=[NSTimer scheduledTimerWithTimeInterval:MAX(.1,date.timeIntervalSinceNow) repeats:NO block:^(NSTimer *x){fireLocal(id2,label,kind);}];
+                localTimers[id2]=@{@"timer":t,@"info":@{@"due":@(date.timeIntervalSince1970),@"kind":kind,@"label":label}};
+                done(@{@"backend":@"Mars in-app timer",@"id":id2,@"due":@(date.timeIntervalSince1970),@"note":@"Notifications are off for Mars. It will play a sound and raise its window. Enable Mars in System Settings, Notifications, for banners."});
+            });
+            return;
+        }
+        Str identifier=snooze&&key.length?key:uuid();
+        UNMutableNotificationContent *content=[UNMutableNotificationContent new];content.title=label;
+        content.body=[kind isEqual:@"alarm"]?@"Alarm":@"Time is up";content.sound=UNNotificationSound.defaultSound;
+        content.userInfo=@{@"due":@(date.timeIntervalSince1970),@"kind":kind};
+        UNTimeIntervalNotificationTrigger *trigger=[UNTimeIntervalNotificationTrigger triggerWithTimeInterval:MAX(.1,date.timeIntervalSinceNow) repeats:NO];
+        [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:identifier content:content trigger:trigger] withCompletionHandler:^(NSError *failure){
+            done(failure?marsError(failure.localizedDescription):@{@"backend":@"Mars notification",@"id":identifier,@"due":@(date.timeIntervalSince1970)});
+        }];
+    }];
+}
+static void present(Dict item,BOOL play,double t){
+    [player pause];selected=item[@"id"];layer.hidden=YES;looped=NO;
+    if(![item[@"kind"]isEqual:@"image"]){
+        AVPlayerItem *pi=[AVPlayerItem playerItemWithURL:file(item[@"path"])];
+        [player replaceCurrentItemWithPlayerItem:pi];if(t>0)[player seekToTime:CMTimeMakeWithSeconds(t,600)];
+        if(play)[player play];
+    }else [player replaceCurrentItemWithPlayerItem:nil];
+    front();emitUI(@{@"present":item});
+}
+static void playback(Dict a,Reply done){
+    Str action=a[@"action"];
+    if([action isEqual:@"rate"]){
+        float rate=bounded([a[@"rate"]floatValue],.25,2.);
+        [player playImmediatelyAtRate:rate];done(@{@"rate":@(rate)});return;
+    }
+    if([action isEqual:@"pause"]){[player pause];done(@{});return;}
+    if([action isEqual:@"volume"]){player.volume=bounded([a[@"volume"]floatValue],0,1);done(@{});return;}
+    if([action isEqual:@"loop"]){looped=[a[@"loop"]boolValue];done(@{});return;}
+    if([action isEqual:@"seek"]){[player seekToTime:CMTimeMakeWithSeconds(MAX(0,[a[@"time"]doubleValue]),60000) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];done(@{});return;}
+    if([action isEqual:@"step"]){[player pause];[player.currentItem stepByCount:[a[@"delta"]intValue]];done(@{});return;}
+    if(!a[@"id"]&&!a[@"path"]&&selected){
+        if(CMTimeCompare(player.currentTime,player.currentItem.duration)>=0)[player seekToTime:kCMTimeZero];
+        [player play];done(@{});return;
+    }
+    dispatch_async(work,^{
+        Dict item=a[@"path"]?importURL(file(str(a[@"path"]))):media(a[@"id"]);
+        mainq(^{
+            if(!item||item[@"error"]){done(item?:marsError(@"Media unavailable. Import the original again."));return;}
+            present(item,![action isEqual:@"show"],[a[@"time"]doubleValue]);
+            done(item);emitUI(@{@"refresh":@YES});
+        });
+    });
+}
+static void route(Str op,Dict a,Reply done){
+    if([op isEqual:@"library"]){
+        if([a[@"action"]isEqual:@"sources"]){sourceList(done);return;}
+        if([a[@"action"]isEqual:@"reveal"]){
+            Dict item=media(a[@"id"]);if(a[@"id"]&&!item){done(marsError(@"File missing."));return;}
+            [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[file(item?item[@"path"]:root)]];done(@{});return;
+        }
+        dispatch_async(work,^{done(@{@"items":queryMedia(a),@"folder":root});});return;
+    }
+    if([op isEqual:@"capture"]||[op isEqual:@"record"]){capture(a,[op isEqual:@"record"],done);return;}
+    if([op isEqual:@"present"]){playback(a,done);return;}
+    if([op isEqual:@"schedule"]){scheduleAction(a,done);return;}
+    if([op isEqual:@"job"]){
+        Str k=str(a[@"id"]);Dict j=jobs[k];
+        if([a[@"action"]isEqual:@"list"]){done(@{@"items":jobs.allValues});return;}
+        if(!j){done(marsError(@"Job not found in this session."));return;}
+        if([a[@"action"]isEqual:@"stop"]||[a[@"action"]isEqual:@"cancel"]){
+            for(MarsStream *s in recorders[k])[s stop];
+            @synchronized(cancelled){[cancelled addObject:k];}
+            [speechTasks[k]cancel];
+        }
+        done(j);return;
+    }
+    if([op isEqual:@"inspect"]){
+        Dict m=media(a[@"id"]);if(!m){done(marsError(@"Select an existing asset."));return;}
+        if([a[@"mode"]isEqual:@"index"]||[a[@"mode"]isEqual:@"speech"]){
+            Dict j=startJob(a[@"mode"]);done(j);
+            if([a[@"mode"]isEqual:@"speech"])transcribe(m,j);
+            else dispatch_async(scans,^{@autoreleasepool{finish(j,indexMedia(m,j[@"id"]));}});
+        }else dispatch_async(work,^{@autoreleasepool{done(readEvidence(m,a));}});
+        return;
+    }
+    if([op isEqual:@"compose"]){
+        dispatch_async(work,^{@autoreleasepool{
+            NSMutableArray *items=[NSMutableArray array];
+            for(Str k in arr(a[@"ids"])){Dict m=media(k);if(!m){done(marsError(@"Source unavailable."));return;}[items addObject:m];}
+            Str mode=str(a[@"mode"]).length?a[@"mode"]:@"grid";
+            if(![@[@"grid",@"split",@"diff",@"overlay"]containsObject:mode]){done(marsError(@"Unknown layout."));return;}
+            Dict result=sheet(items,mode,[mode isEqual:@"split"]?2:[a[@"columns"]intValue],NO);
+            mainq(^{if(!result[@"error"]&&show(a))present(result,NO,0);emitUI(@{@"refresh":@YES});done(result);});
+        }});return;
+    }
+    done(marsError(@"Unknown Mars operation. Run mars tools."));
+}

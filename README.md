@@ -1,0 +1,155 @@
+<p align="center">
+  <img src="logo.svg" width="112" height="112" alt="Mars">
+</p>
+
+<h1 align="center">Mars</h1>
+
+<p align="center">
+  Screen capture for AI agents.<br>
+  Ask Codex or Claude Code to see your screen, inspect a recording, or show you the result.
+</p>
+
+<p align="center">
+  <a href="https://duggal1.github.io/mars/">Website</a> ·
+  <a href="https://github.com/duggal1/mars/releases/latest">Downloads</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#performance">Benchmarks</a>
+</p>
+
+## What is Mars?
+
+Mars is a local [Model Context Protocol](https://modelcontextprotocol.io/) server. It gives an agent a way to capture the screen and return the image in the same conversation. On macOS it can also record a window, compare frames, inspect audio, and open the result in a native player.
+
+> Record the checkout window for ten seconds. Find the frame where the total changes and show me the before and after.
+
+The Mac host can start in the background. A capture stays out of your way until you ask to see it. The media library stays on your computer. Images, audio excerpts and text returned to an agent can be sent to its model provider.
+
+## Downloads
+
+| Platform | Edition | Requirements |
+| --- | --- | --- |
+| [macOS ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip) | Native app, CLI and all eight MCP tools | Apple silicon, macOS 14+ |
+| [Windows ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip) | Screenshot CLI and three MCP tools | x64 desktop, Windows PowerShell |
+| [Linux ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz) | Screenshot CLI and three MCP tools | x64 desktop, scrot on X11 or grim on supported Wayland compositors, xdg-open |
+
+[Release checksums](https://github.com/duggal1/mars/releases/latest/download/SHA256SUMS)
+
+## Quick start
+
+### macOS
+
+1. Unzip the download and move **Mars.app** to Applications. This build is locally signed and has no Apple notarization ticket. If your Mac requires a trusted build, use the source installer below.
+2. Open **Agents**, select Codex or Claude Code and choose the capabilities you want to share. Click **Authorize & Connect**. Install the relevant agent CLI first.
+3. Allow Screen Recording in macOS when prompted. Restart the selected client and ask it to capture a window.
+
+![Illustrated Agents view with capture, recording and playback selected](docs/readme/agents.svg)
+
+The macOS permission belongs to the app. The grant inside Mars belongs to an agent. You need both to capture the screen. You can revoke access from **Agents**.
+
+<details>
+<summary>Build from source and use the Mac CLI</summary>
+
+Install Xcode Command Line Tools, Rust and WebP. The installer can use Homebrew to install missing Rust and WebP dependencies.
+
+```sh
+git clone https://github.com/duggal1/mars.git
+cd mars
+./install.sh
+```
+
+This installs the app in ~/Applications and the launcher in ~/.local/bin. Keep a single installed copy. Run `./build.sh` instead to build and test without installing.
+
+```sh
+mars doctor
+mars library '{"action":"sources"}'
+mars capture '{"count":15,"show":false}'
+mars record '{"seconds":4,"system_audio":false}'
+mars play ./demo.mp4
+mars permissions
+```
+
+Use the returned job ID with the job tool to check a recording. To disconnect the clients, run `mars remove codex claude`. The media library is retained.
+
+</details>
+
+### Windows and Linux
+
+Extract the archive and run the executable in a desktop session. Use `./mars` on Linux or `.\mars.exe` in PowerShell. The portable edition stores screenshots in the Mars folder under Pictures. It uses the primary screen on Windows and the desktop capture tool on Linux.
+
+```sh
+mars capture
+mars library
+mars present mars-123.png
+```
+
+Replace the example ID with one from your library. To give a trusted MCP client screenshot access, set its stdio command to the full executable path and pass the following arguments.
+
+```json
+["mcp", "--allow-screen"]
+```
+
+The flag enables capture for that server process. Remove the server entry and stop the process to withdraw access. Portable builds have no Mac grant manager, recorder or embedded player.
+
+## How it works
+
+| Tool | What the agent gets |
+| --- | --- |
+| **capture** | A screenshot. On Mac, request a window, a display or a burst of up to 1,000 frames. |
+| **library** | Saved media IDs. On Mac, discover capture sources and search the catalog. |
+| **present** | Open a result. On Mac, play, pause, seek or loop media. |
+| **record** | A background job for H.264 video. System audio is opt-in. |
+| **inspect** | A timeline, overview, exact frame, crop, OCR or short audio excerpt. |
+| **compose** | A grid, split view, overlay or difference image. |
+| **schedule** | Timers, alarms and reminders. |
+| **job** | Status, progress and cancellation for background work. |
+
+The first three tools are available on every platform. [Mac schemas](integration/tools.json) · [Portable schemas](integration/portable.json)
+
+## Architecture
+
+![Mac architecture from the MCP client through Rust and the host to capture, storage and playback](docs/readme/architecture.svg)
+
+**One host owns the Mac session.** Each client starts a Rust stdio process. The [protocol layer](src/protocol.rs) dispatches JSON-RPC requests, checks argument types and allows up to 16 tool calls in flight per connection. The [Mac bridge](src/macos.rs) connects to a per-user Unix socket and starts the host in the background if necessary. The native host checks the peer, evaluates the [client grant](native/Policy.inc), and routes the operation. A stable request ID lets the host recognize a retry.
+
+**Capture has a bounded memory budget.** [ScreenCaptureKit](native/Capture.inc) provides pixel buffers. Opaque displays can go directly from BGRA into lossless WebP. Windows use a separate color-managed path when transparency matters. Per-stream and global semaphores limit outstanding work. When capacity runs out, the stream counts dropped frames. On a static screen, fewer distinct frames may arrive before the deadline.
+
+**Media files and metadata have different lifetimes.** [The library](native/Library.inc) writes media under `~/Movies/Mars/YYYY-MM-DD/` before adding a row to SQLite. The catalog uses write-ahead logging. [Analysis](native/Analysis.inc) decodes frames, samples luminance on a 160 × 90 grid and records change events. Vision runs OCR on up to 16 high-change moments. An agent can request the original frame when a small detail matters.
+
+**Presentation is explicit.** Capture, recording and composition default to hidden for external callers. [The host](native/Host.inc) loads the WebKit interface when there is something to show. AVPlayer handles playback. The portable [Rust implementation](src/portable.rs) shares the MCP transport and delegates capture and viewing to the desktop.
+
+## Performance
+
+One 8 GB Apple silicon Mac under load. These are observations from development runs, not guarantees. CLI, MCP and encoder timings measure different amounts of work.
+
+| Measurement | Result | Scope |
+| --- | ---: | --- |
+| Cold screenshot | 644 ms | Includes headless startup |
+| Warm screenshot | ~165 ms | One CLI request |
+| 15-frame burst | 579 ms | One request |
+| 100-frame burst | 5.7 s | 100 frames returned |
+| Lossless WebP encode | 89 ms | One 2880 × 1800 frame, previously 4,401 ms |
+| 50 concurrent screenshots | 0.75 s | 50 saved, compared with 44 in 2.51 s using macOS screencapture |
+| 50 video frame crops | 3.2 s | 50 completed |
+| 50 library queries | 0.21 s | 50 completed, median 36 ms |
+| 20 image compositions | 3.67 s | 20 completed |
+| 50 simultaneous recordings | 14 accepted | 24 completed with retries in a separate run |
+
+The screenshot comparison uses separate concurrent calls. A single 50-frame burst took 4.05 s with zero drops. Video recording is memory intensive. Run smaller groups on an 8 GB machine.
+
+| Footprint | Measured |
+| --- | ---: |
+| Signed Mac executable | 816,560 bytes |
+| Full Mac app bundle | 3,941,652 bytes |
+| Codex MCP process | 2.8 MiB |
+| Separate Mac host | 48.2 MiB |
+
+The memory figures are physical footprint snapshots from vmmap. The bridge alone does not represent the full application. [Benchmark runner](tests/bench.py) · [Verification notes](docs/verification.md)
+
+## Development
+
+- **Mac** — `./build.sh` compiles the native host, runs tests, signs the bundle and checks the executable size.
+- **Windows and Linux** — `cargo test --locked --release` then `cargo build --locked --release`.
+- **Documentation** — `python3 scripts/readme.py` regenerates the illustrations and copies the original logo unchanged.
+- **Website** — `cd web && npm ci && npm run dev`. The production build is static HTML, CSS, fonts and SVGs.
+
+[Build workflow](.github/workflows/release.yml) · [Third-party notices](NOTICE.md)

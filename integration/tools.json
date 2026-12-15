@@ -1,0 +1,305 @@
+[
+  {
+    "name": "capture",
+    "description": "Native WebP screenshots. count is successive complete frames per source. sources are display:ID or window:ID. Default main display.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "count": {
+          "type": "integer"
+        },
+        "deadline_ms": {
+          "type": "integer"
+        },
+        "show": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "record",
+    "description": "Start recording selected source(s) into H.264 MP4. Returns a job ID. Default 4 seconds. System audio opt-in.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "fps": {
+          "type": "integer"
+        },
+        "system_audio": {
+          "type": "boolean"
+        },
+        "show": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "present",
+    "description": "Open a library ID or import an absolute path with permission. Time in seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "show",
+            "play",
+            "pause",
+            "seek",
+            "loop",
+            "volume",
+            "rate"
+          ]
+        },
+        "time": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        },
+        "rate": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library",
+    "description": "List recent media or discover window/display IDs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "sources",
+            "reveal"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect",
+    "description": "Index frames, motion, OCR and audio locally. Fetch timeline, overview sheet, change pair, frame crop, audio or speech. Times in seconds, coordinates in source pixels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "index",
+            "timeline",
+            "overview",
+            "frame",
+            "speech",
+            "audio",
+            "change"
+          ]
+        },
+        "time": {
+          "type": "number"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        },
+        "seconds": {
+          "type": "number",
+          "description": "Optional WAV duration, at most 8 seconds. Use only if the client accepts audio blocks."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "compose",
+    "description": "Save a WebP grid, before/after, overlay or absolute difference.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "grid",
+            "split",
+            "overlay",
+            "diff"
+          ]
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "show": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "schedule",
+    "description": "Manage Mars notifications or Apple Reminders. Supply seconds for timer or ISO 8601 at with timezone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "list",
+            "cancel",
+            "snooze"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "timer",
+            "alarm",
+            "reminder"
+          ]
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "at": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "job",
+    "description": "Query a recording or analysis. Stop a recording early or cancel indexing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "status",
+            "stop",
+            "cancel",
+            "list"
+          ]
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

@@ -1,0 +1,69 @@
+const panes={Library:'All local media',Agents:'Codex and Claude Code'}
+function App(){
+ const [view,setView]=state('Agents'),[items,setItems]=state([]),[batch,setBatch]=state(null),[query,search]=state(''),[selected,select]=state(null)
+ const [drawer,open]=state(false),[notice,setNotice]=state(null),[paused,pause]=state(false),[modal,dialog]=state(null),[clientsState,status]=state({}),[jobs,setJobs]=state([]),[version,refresh]=state(0),[limit,size]=state(60),[filter,filterBy]=state('All')
+ const first=ref(true),active=jobs.filter(j=>j.state==='running'),recording=active.find(j=>['capture','record'].includes(j.kind))
+ function go(p){
+  if(selected)post('present',{action:'pause'})
+  select(null);setBatch(null);search('');filterBy('All');size(60);setView(p);open(false)
+ }
+ function agents(){run('connect',{},d=>{status(d);if(first.current&&Object.values(d).includes('Installed'))setView('Library');first.current=false})}
+ effect(()=>{
+  const handle=({detail:m})=>{
+   if(m.refresh)refresh(n=>n+1)
+   if(m.error)notify(m.error,true)
+   if(m.notice)notify(m.notice)
+   if(m.present){first.current=false;select(m.present);setView('Library');open(false)}
+   if(m.gallery){first.current=false;select(null);setBatch(m.gallery);search('');setView('Library')}
+   if(m.job){
+    setJobs(old=>[m.job,...old.filter(j=>j.id!==m.job.id&&j.state==='running')])
+    if(m.job.error)notify(m.job.error,true)
+   }
+  }
+  const onToast=e=>setNotice(e.detail)
+  window.addEventListener('mars',handle);window.addEventListener('notice',onToast)
+  post('ready');if(bridge)agents()
+  return ()=>{window.removeEventListener('mars',handle);window.removeEventListener('notice',onToast)}
+ },[])
+ effect(()=>{
+  if(view!=='Library'||batch||!bridge)return
+  let valid=true
+  const t=setTimeout(()=>run('library',{query,kind:({Images:'image',Video:'video',Audio:'audio'})[filter]||'',limit},d=>{if(valid)setItems(d.items)}),query?160:0)
+  return ()=>{valid=false;clearTimeout(t)}
+ },[query,filter,limit,version,view,batch])
+ effect(()=>{if(notice&&!paused&&!notice.error){const t=setTimeout(()=>setNotice(null),5000);return ()=>clearTimeout(t)}},[notice,paused])
+ const importFiles=()=>dialog({heading:'Import media',text:'Choose files in the macOS picker. Mars copies them into Movies/Mars and keeps the originals intact.',action:'Choose Files',fn:()=>run('import')})
+ const toggle=()=>open(!drawer)
+ const windowAction=cmd=>()=>post('window',{cmd})
+ const visible=batch?batch.filter(x=>x.name.toLowerCase().includes(query.toLowerCase())):items
+ const side=h('aside',{className:drawer?'visible':''},
+  h('div',{className:'window row',onMouseDown:e=>{if(e.target===e.currentTarget)windowAction('move')()}},ib('Hide Mars','close',windowAction('close')),ib('Minimize','min',windowAction('min')),ib('Fullscreen','max',windowAction('max'))),
+  h('div',{className:'brand'},h(Matrix,{brand:true,size:6})),
+  h('nav',null,Object.entries(panes).map(([k,m])=>h('button',{key:k,className:'nav','aria-current':view===k?'page':undefined,onClick:()=>go(k)},
+   h(Matrix,{kind:k}),h('span',null,k,h('small',null,m))))),
+  h('div',{className:'grow'}),
+  active.map(j=>h('div',{className:'row job',key:j.id},active[0]===j&&h(Matrix,{live:true,size:4}),h('span',{className:'grow'},({index:'Indexing',speech:'Transcribing',capture:'Capturing',record:'Recording'})[j.kind]),ib('Stop job','stop',()=>run('job',{action:'stop',id:j.id})))),
+  h('div',{className:'asideFoot'},
+    btn('Pin Folder to Finder',()=>dialog({heading:'Pin the Mars folder',text:'Mars will select the folder in Finder. Press Control–Command–T to add it to Favorites, or drag the folder to the sidebar.',action:'Show in Finder',fn:()=>run('library',{action:'reveal'})}),'pin','flat'),
+    
+    btn('Quit Mars',windowAction('quit'),'close','flat')))
+ const views={Agents:()=>h(Agents,{status:clientsState,refresh:agents,go}),Timers:()=>h(Timers),Capture:()=>h(Capture,{jobs:active.filter(j=>['capture','record'].includes(j.kind))})}
+ const blocked=!!(drawer||modal)
+ return h(F,null,drawer&&h('button',{className:'shade','aria-label':'Close navigation',onClick:toggle}),side,
+ h('main',null,h(Field),
+ h('header',{onMouseDown:e=>{if(!e.target.closest('button'))windowAction('move')()}},
+  ib('Show navigation','menu',toggle,{className:'btn round mobile'}),
+  h('span',{className:'muted crumb'},'Mars'),h('span',{className:'crumb'},icon('next')),h('span',null,view),
+  h('div',{className:'grow'}),recording&&btn('Stop',()=>run('job',{id:recording.id,action:'stop'}),'stop','recording'),
+  view==='Library'&&!!visible.length&&!selected&&btn('Import Media',importFiles,'add'),
+  ib('Fullscreen','max',windowAction('max'))),
+ !bridge&&h('div',{className:'offline'},'Preview only. Open Mars.app for local access.'),
+ selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,hidden:blocked}):
+ view==='Library'?h(F,null,h('div',{className:'filters'},batch?btn('All Media',()=>setBatch(null),'prev'):h(Segments,{items:['All','Images','Video','Audio'],value:filter,change:v=>{search('');filterBy(v);size(60)}})),
+ h(Gallery,{key:filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
+ h(Scroll,{key:view},views[view]())),
+ modal&&h(Modal,{heading:modal.heading,close:()=>dialog(null)},h('p',null,modal.text),h('div',{className:'row end'},btn('Cancel',()=>dialog(null)),btn(modal.action,()=>{dialog(null);modal.fn()},null,'btn-lit'))),
+ h('div',{role:'status',className:'notices'},notice&&h('div',{className:'toast glass glass-dense',onMouseEnter:()=>pause(true),onMouseLeave:()=>pause(false),onFocus:()=>pause(true),onBlur:()=>pause(false)},
+ h('span',{className:notice.error?'bad':''},notice.text),ib('Dismiss','close',()=>{pause(false);setNotice(null)}))))
+}
+ReactDOM.createRoot(document.getElementById('mount')).render(h(App))

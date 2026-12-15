@@ -1,0 +1,60 @@
+name: Desktop builds
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, platform: macOS, binary: build/Mars.app}
+          - {os: ubuntu-22.04, platform: Linux, binary: target/release/mars}
+          - {os: windows-2022, platform: Windows, binary: target/release/mars.exe}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify Apple silicon app
+        if: runner.os == 'macOS'
+        run: |
+          brew list --versions webp >/dev/null || brew install webp
+          ./build.sh
+      - name: Build and test portable server
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          cargo test --locked --release
+          cargo build --locked --release
+          python tests/portable.py "${{ matrix.binary }}"
+      - run: python scripts/package.py "${{ matrix.platform }}" "${{ matrix.binary }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mars-${{ matrix.platform }}
+          path: build/downloads/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd assets
+          sha256sum Mars-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Mars $GITHUB_REF_NAME" --notes "Apple silicon app and portable Windows and Linux screenshot servers. See the README for platform requirements." Mars-* SHA256SUMS

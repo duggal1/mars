@@ -1,0 +1,190 @@
+// One SQLite handle in serialized mode. Media is published before inserting its row.
+static void libraryInit(void){
+    root=join(NSHomeDirectory(),@"Movies/Mars");
+    support=join(NSHomeDirectory(),@"Library/Application Support/Mars");
+    cache=join(NSHomeDirectory(),@"Library/Caches/io.mars.media");
+    for(Str p in @[root,support,cache])mkdirs(p);
+    int rc=sqlite3_open_v2(join(support,@"Library.sqlite").fileSystemRepresentation,&db,SQLITE_OPEN_CREATE|SQLITE_OPEN_READWRITE|SQLITE_OPEN_FULLMUTEX,NULL);
+    if(rc==SQLITE_OK){
+        sqlite3_busy_timeout(db,2000);
+        sqlite3_exec(db,"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, name TEXT, path TEXT, kind TEXT, created REAL, bytes INTEGER); CREATE INDEX IF NOT EXISTS recent ON media(created DESC);",NULL,NULL,NULL);
+    }
+}
+static Str outputPath(Str name){
+    NSDateFormatter *fmt=[NSDateFormatter new];fmt.dateFormat=@"yyyy-MM-dd";
+    Str dir=join(root,[fmt stringFromDate:NSDate.date]);mkdirs(dir);
+    return join(dir,[NSString stringWithFormat:@"%@-%@",[uuid() substringToIndex:10],name.lastPathComponent]);
+}
+static BOOL allowedFile(Str p){
+    Str real=p.stringByResolvingSymlinksInPath;
+    return [real hasPrefix:[root.stringByResolvingSymlinksInPath stringByAppendingString:@"/"]]&&
+      [[[fm() attributesOfItemAtPath:real error:nil]fileType]isEqual:NSFileTypeRegular];
+}
+static Dict storeFile(Str path,Str name,Str kind){
+    if(!allowedFile(path))return marsError(@"Output is missing. Check the Movies folder and disk space.");
+    Str key=uuid();double time=NSDate.date.timeIntervalSince1970;
+    unsigned long long bytes=[[fm() attributesOfItemAtPath:path error:nil]fileSize];
+    sqlite3_stmt *s=NULL;
+    if(sqlite3_prepare_v2(db,"INSERT INTO media VALUES(?,?,?,?,?,?)",-1,&s,NULL)!=SQLITE_OK)return marsError(@"Cannot access the Mars index.");
+    int i=1;for(Str v in @[key,name,path,kind])sqlite3_bind_text(s,i++,v.UTF8String,-1,SQLITE_TRANSIENT);
+    sqlite3_bind_double(s,5,time);sqlite3_bind_int64(s,6,bytes);
+    int rc=sqlite3_step(s);sqlite3_finalize(s);
+    if(rc!=SQLITE_DONE)return marsError(@"File saved, but indexing failed. Check Movies/Mars.");
+    return @{@"id":key,@"name":name,@"path":path,@"kind":kind,@"created":@(time),@"bytes":@(bytes)};
+}
+static NSArray *queryMedia(Dict a){
+    NSMutableArray *items=[NSMutableArray array];
+    sqlite3_stmt *s=NULL;
+    if(sqlite3_prepare_v2(db,"SELECT * FROM media WHERE (?1='' OR id=?1) AND instr(lower(name),lower(?2))>0 AND (?3='' OR kind=?3) ORDER BY created DESC LIMIT ?4 OFFSET ?5",-1,&s,NULL)!=SQLITE_OK)return @[];
+    sqlite3_bind_text(s,1,str(a[@"id"]).UTF8String,-1,SQLITE_TRANSIENT);
+    sqlite3_bind_text(s,2,str(a[@"query"]).UTF8String,-1,SQLITE_TRANSIENT);
+    sqlite3_bind_text(s,3,str(a[@"kind"]).UTF8String,-1,SQLITE_TRANSIENT);
+    sqlite3_bind_int(s,4,bounded([a[@"limit"] intValue]?:120,1,1000));
+    sqlite3_bind_int(s,5,MAX(0,[a[@"offset"] intValue]));
+    while(sqlite3_step(s)==SQLITE_ROW){
+        NSMutableDictionary *r=[NSMutableDictionary dictionary];int k=0;
+        for(Str col in @[@"id",@"name",@"path",@"kind"]){const char *v=(const char *)sqlite3_column_text(s,k++);r[col]=@(v?:"");}
+        r[@"created"]=@(sqlite3_column_double(s,4));r[@"bytes"]=@(sqlite3_column_int64(s,5));[items addObject:r];
+    }
+    sqlite3_finalize(s);return items;
+}
+static Dict media(id key){
+    if(!str(key).length)return nil;
+    Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
+    return m&&allowedFile(m[@"path"])?m:nil;
+}
+static Dict importURL(NSURL *u){
+    if(!u.isFileURL||![[[fm() attributesOfItemAtPath:u.path error:nil]fileType]isEqual:NSFileTypeRegular])return marsError(@"Choose a local media file.");
+    UTType *t=[UTType typeWithFilenameExtension:u.pathExtension];
+    Str kind=[t conformsToType:UTTypeImage]?@"image":[t conformsToType:UTTypeMovie]?@"video":[t conformsToType:UTTypeAudio]?@"audio":nil;
+    if(!kind)return marsError(@"Unsupported media type. Choose a local image, movie or audio file.");
+    Str dest=outputPath(u.lastPathComponent);
+    NSError *e=nil;
+    if(![fm() copyItemAtURL:u toURL:file(dest) error:&e])return marsError(e.localizedDescription);
+    return storeFile(dest,u.lastPathComponent,kind);
+}
+static CGImageRef readFrame(Dict m,double time,double *actual,int maxSide){
+    Str p=m[@"path"];if(!p||!allowedFile(p))return NULL;
+    if([m[@"kind"]isEqual:@"video"]){
+        AVAssetImageGenerator *g=[AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset URLAssetWithURL:file(p) options:nil]];
+        g.appliesPreferredTrackTransform=YES;
+        if(maxSide)g.maximumSize=CGSizeMake(maxSide,maxSide);
+        if(actual){g.requestedTimeToleranceBefore=kCMTimeZero;g.requestedTimeToleranceAfter=kCMTimeZero;}
+        CMTime out=kCMTimeInvalid;
+        CGImageRef img=[g copyCGImageAtTime:CMTimeMakeWithSeconds(MAX(0,time),60000) actualTime:&out error:nil];
+        if(actual)*actual=CMTIME_IS_NUMERIC(out)?CMTimeGetSeconds(out):0;
+        return img;
+    }
+    CGImageSourceRef src=CGImageSourceCreateWithURL((__bridge CFURLRef)file(p),NULL);
+    if(!src)return NULL;
+    NSDictionary *meta=CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src,0,NULL));
+    int w=[meta[(__bridge NSString *)kCGImagePropertyPixelWidth]intValue],h=[meta[(__bridge NSString *)kCGImagePropertyPixelHeight]intValue];
+    int side=MAX(w,h); if(maxSide)side=MIN(side,maxSide);
+    Dict opts=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,(__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(MAX(side,1))};
+    CGImageRef im=CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)opts);
+    CFRelease(src);return im;
+}
+static CGContextRef canvas(size_t w,size_t h){
+    if(!w||!h||w>16383||h>16383||w*h>85000000)return NULL;
+    CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c=CGBitmapContextCreate(NULL,w,h,8,w*4,cs,kCGBitmapByteOrder32Little|kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(cs);return c;
+}
+static NSData *jpeg(CGImageRef im,int limit){
+    if(!im)return nil;
+    CGFloat w=CGImageGetWidth(im),h=CGImageGetHeight(im),s=MIN(1.,limit/MAX(w,h));
+    int x=MAX(1,round(w*s)),y=MAX(1,round(h*s));
+    CGContextRef c=canvas(x,y);if(!c)return nil;
+    CGContextSetInterpolationQuality(c,kCGInterpolationHigh);CGContextDrawImage(c,CGRectMake(0,0,x,y),im);
+    CGImageRef small=CGBitmapContextCreateImage(c);CGContextRelease(c);
+    NSMutableData *data=[NSMutableData data];
+    CGImageDestinationRef dst=CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data,CFSTR("public.jpeg"),1,NULL);
+    CGImageDestinationAddImage(dst,small,(__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageDestinationLossyCompressionQuality:@.92});
+    BOOL ok=CGImageDestinationFinalize(dst);CFRelease(dst);CGImageRelease(small);
+    return ok?data:nil;
+}
+// Lossless, bit-exact WebP at the fastest preset. Measured on a 2880x1800 frame: preset 0 is about 50x faster than the library default for about 22% more bytes.
+static Dict saveWebP(WebPPicture *pic,Str name){
+    WebPConfig cfg;WebPMemoryWriter wr;int w=pic->width,h=pic->height;
+    if(!WebPConfigInit(&cfg)||!WebPConfigLosslessPreset(&cfg,0)){WebPPictureFree(pic);return marsError(@"WebP encoder unavailable.");}
+    cfg.lossless=1;cfg.exact=1;cfg.thread_level=0;
+    if(!WebPValidateConfig(&cfg)){WebPPictureFree(pic);return marsError(@"WebP encoder unavailable.");}
+    WebPMemoryWriterInit(&wr);pic->writer=WebPMemoryWrite;pic->custom_ptr=&wr;
+    int ok=WebPEncode(&cfg,pic);WebPPictureFree(pic);
+    if(!ok){WebPMemoryWriterClear(&wr);return marsError(@"WebP encoding failed. Check dimensions.");}
+    Str path=outputPath(name);
+    NSData *d=[NSData dataWithBytesNoCopy:wr.mem length:wr.size freeWhenDone:NO];
+    BOOL wrote=[d writeToFile:path atomically:YES];WebPMemoryWriterClear(&wr);
+    if(!wrote)return marsError(@"Could not save WebP. Check free space.");
+    NSMutableDictionary *r=[storeFile(path,name,@"image")mutableCopy];r[@"width"]=@(w);r[@"height"]=@(h);return r;
+}
+static Dict saveCanvas(CGContextRef c,Str name){
+    if(!c)return marsError(@"Image is too large. Use fewer images or a smaller crop.");
+    int w=(int)CGBitmapContextGetWidth(c),h=(int)CGBitmapContextGetHeight(c);
+    unsigned char *pixels=CGBitmapContextGetData(c),*out=NULL;
+    // Core Graphics uses premultiplied alpha. WebP receives straight BGRA.
+    mars_straight(pixels,(size_t)w*h);
+    WebPPicture pic;WebPPictureInit(&pic);pic.use_argb=1;pic.width=w;pic.height=h;
+    BOOL imported=WebPPictureImportBGRA(&pic,pixels,w*4);CGContextRelease(c);(void)out;
+    if(!imported){WebPPictureFree(&pic);return marsError(@"WebP encoding failed. Check dimensions.");}
+    return saveWebP(&pic,name);
+}
+static Dict saveImage(CGImageRef im,Str name){
+    if(!im)return marsError(@"Frame unavailable.");
+    int w=(int)CGImageGetWidth(im),h=(int)CGImageGetHeight(im);CGContextRef c=canvas(w,h);
+    if(c)CGContextDrawImage(c,CGRectMake(0,0,w,h),im);
+    return saveCanvas(c,name);
+}
+// Build small display previews before WebP consumes the frame. Never retain the full buffer.
+static id displayThumbnail(const WebPPicture *pic){
+    CGFloat scale=MIN(1.,560./MAX(pic->width,pic->height));
+    size_t w=MAX(1,lround(pic->width*scale)),h=MAX(1,lround(pic->height*scale));
+    CGContextRef dst=canvas(w,h);
+    if(!dst)return nil;
+    CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    size_t stride=pic->argb_stride*sizeof(uint32_t);
+    CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,pic->argb,stride*pic->height,NULL);
+    CGImageRef src=provider?CGImageCreate(pic->width,pic->height,8,32,stride,cs,
+        kCGBitmapByteOrder32Little|kCGImageAlphaNoneSkipFirst,provider,NULL,true,kCGRenderingIntentDefault):NULL;
+    CGColorSpaceRelease(cs);
+    if(provider)CGDataProviderRelease(provider);
+    if(!src){CGContextRelease(dst);return nil;}
+    CGContextDrawImage(dst,CGRectMake(0,0,w,h),src);
+    CGImageRelease(src);
+    CGImageRef result=CGBitmapContextCreateImage(dst);
+    CGContextRelease(dst);
+    return CFBridgingRelease(result);
+}
+static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
+    int count=(int)items.count;
+    BOOL pair=[mode isEqual:@"overlay"]||[mode isEqual:@"diff"];
+    if(!count||count>1000||(pair&&count!=2))return marsError(@"Choose two images for overlay or difference, or a nonempty grid.");
+    int cols=pair?1:MIN(count,MAX(1,columns?:round(sqrt(count*1.5)))),rows=pair?1:(count+cols-1)/cols;
+    int w=0,h=0,cap=preview?MIN(560,1800/MAX(cols,rows)):0;
+    NSMutableArray *small=preview?[NSMutableArray array]:nil;
+    for(Dict item in items){@autoreleasepool{
+        id cached=preview?item[@"thumbnail"]:nil;
+        CGImageRef im=cached?CGImageRetain((__bridge CGImageRef)cached):readFrame(item,0,NULL,cap);
+        if(im&&preview)[small addObject:(__bridge id)im];
+        if(!im)return marsError(@"An input image could not be opened.");
+        w=MAX(w,(int)CGImageGetWidth(im));h=MAX(h,(int)CGImageGetHeight(im));CGImageRelease(im);
+    }}
+    CGContextRef c=canvas(w*cols,h*rows);if(!c)return marsError(@"Grid exceeds WebP or memory limits. Split into smaller groups.");
+    int i=0;
+    for(Dict item in items){@autoreleasepool{
+        CGImageRef im=preview?CGImageRetain((__bridge CGImageRef)small[i]):readFrame(item,0,NULL,cap);
+        if(!im){CGContextRelease(c);return marsError(@"Source changed during export.");}
+        if(i&&pair){
+            if([mode isEqual:@"diff"])CGContextSetBlendMode(c,kCGBlendModeDifference);
+            else CGContextSetAlpha(c,.5);
+        }
+        CGContextDrawImage(c,CGRectMake(pair?0:(i%cols)*w,h*rows-(pair?0:(i/cols)*h)-CGImageGetHeight(im),CGImageGetWidth(im),CGImageGetHeight(im)),im);
+        CGImageRelease(im);i++;
+    }}
+    if(preview){
+        CGImageRef image=CGBitmapContextCreateImage(c);CGContextRelease(c);
+        NSData *data=jpeg(image,1800);CGImageRelease(image);
+        return @{@"_images":data?@[[data base64EncodedStringWithOptions:0]]:@[]};
+    }
+    return saveCanvas(c,[mode stringByAppendingString:@".webp"]);
+}

@@ -1,0 +1,16 @@
+mars                          Open the library
+mars play ./cut.mp4           Import and play
+mars show ./frame.webp        Import and show
+mars timer 120 "Check mix"    Start a countdown
+mars capture '{"count":15}'   Gallery burst
+mars record '{"seconds":4}'   Record a clip
+mars library '{"action":"sources"}'
+mars inspect '{"id":"...","mode":"index"}'
+mars tools                    Print all eight tool schemas
+mars setup codex claude       Connect both clients
+mars remove codex claude      Remove Mars entries only
+mars status                   Show managed connections
+mars doctor                   Diagnose build, signature, app and access
+mars permissions              Show what each agent may do
+mars permissions revoke codex Revoke one agent (grant only in the Mars window)
+mars permissions revoke-all   Revoke every agent
