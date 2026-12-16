@@ -34,6 +34,9 @@ jobs:
           brew list --versions webp >/dev/null || brew install webp
           ./build.sh
           ./benchmarks/run.sh --check
+      - name: Record a page in a hidden browser
+        if: runner.os == 'macOS'
+        run: ./tests/web.sh 5 1
       - name: Build and test portable server
         if: runner.os != 'macOS'
         shell: bash

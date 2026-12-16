@@ -4,7 +4,7 @@ static NSString *const PolicyKey=@"Mars.PersistentAuthorizations.v2";
 static NSString *const SecretService=@"io.mars.media.client";
 static NSMutableDictionary *secretCache,*sessionPolicies;
 static NSArray *allCaps(void){
-    return @[@"screen_capture",@"screen_recording",@"system_audio",@"media_playback",@"media_library",
+    return @[@"screen_capture",@"screen_recording",@"web_capture",@"system_audio",@"media_playback",@"media_library",
              @"image_compose",@"media_analysis",@"timers",@"reminders",@"files"];
 }
 static Dict marsFail(Str code,Str msg,BOOL retry,Str action){
@@ -76,10 +76,10 @@ static void removePolicy(Str client){
 static NSArray *requiredCaps(Str op,Dict a){
     NSMutableArray *c=[NSMutableArray array];
     if([op isEqual:@"capture"]){
-        [c addObject:@"screen_capture"];
+        [c addObject:a[@"url"]?@"web_capture":@"screen_capture"];
         if(a[@"compare_to"])[c addObjectsFromArray:@[@"media_library",@"image_compose"]];
     }
-    else if([op isEqual:@"record"]){[c addObject:@"screen_recording"];if([a[@"system_audio"]boolValue])[c addObject:@"system_audio"];}
+    else if([op isEqual:@"record"]){[c addObject:a[@"url"]?@"web_capture":@"screen_recording"];if([a[@"system_audio"]boolValue])[c addObject:@"system_audio"];}
     else if([op isEqual:@"present"])[c addObject:@"media_playback"];
     else if([op isEqual:@"library"])[c addObject:[a[@"action"]isEqual:@"sources"]?@"screen_capture":@"media_library"];
     else if([op isEqual:@"inspect"])[c addObject:@"media_analysis"];
@@ -125,7 +125,7 @@ static Dict policyView(void){
     }
     return @{@"clients":clients,@"capabilities":allCaps(),@"macos":@{@"screen":@(CGPreflightScreenCaptureAccess())}};
 }
-static void stopAllRecordings(void){for(NSArray *active in recorders.allValues)for(MarsStream *s in active)[s stop];}
+static void stopAllRecordings(void){for(NSArray *active in recorders.allValues)for(id<MarsRecorder> s in active)[s stop];}
 // ui=YES only for messages from Mars' own window. Granting is never reachable from the socket.
 static void policyOp(Dict a,BOOL ui,Reply done){
     Str action=str(a[@"action"]),client=str(a[@"client"]);

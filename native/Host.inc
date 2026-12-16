@@ -38,6 +38,7 @@ static void external(Dict request,Reply done){
     if(denied){done(denied);return;}
     if([op isEqual:@"policy"]){policyOp(args,NO,done);return;}
     if(!args[@"show"]&&[@[@"capture",@"record",@"compose"]containsObject:op]){NSMutableDictionary *m=[args mutableCopy];m[@"show"]=@NO;args=m;}
+    if([op isEqual:@"record"]){NSMutableDictionary *m=[args mutableCopy];m[@"agent"]=@YES;args=m;}
     Str key=str(args[@"request_id"]).length?[client stringByAppendingString:str(args[@"request_id"])]:uuid();
     void (^execute)(void)=^{
         Dict r=requests[key];
@@ -190,6 +191,7 @@ static void installClients(Dict a,Reply done){
 -(void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls{
     for(NSURL *url in urls)if(url.isFileURL)playback(@{@"path":url.path},^(Dict m){if(m[@"error"])emitUI(m);});
 }
+-(void)applicationWillTerminate:(NSNotification *)n{closeBrowser();}
 -(BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible{front();return YES;}
 -(void)userNotificationCenter:(UNUserNotificationCenter *)center willPresentNotification:(UNNotification *)n withCompletionHandler:(void (^)(UNNotificationPresentationOptions))cb{
     cb(UNNotificationPresentationOptionBanner|UNNotificationPresentationOptionSound);
@@ -246,7 +248,7 @@ int mars_main(void){
         globalFrames=dispatch_semaphore_create(MAX(12,2*(long)NSProcessInfo.processInfo.activeProcessorCount));ctx=[CIContext contextWithOptions:@{kCIContextCacheIntermediates:@NO}];
         events=[EKEventStore new];cancelled=[NSMutableSet set];
         jobs=[NSMutableDictionary dictionary];requests=[NSMutableDictionary dictionary];permissions=[NSMutableDictionary dictionary];grants=[NSMutableDictionary dictionary];recorders=[NSMutableDictionary dictionary];speechTasks=[NSMutableDictionary dictionary];pending=[NSMutableArray array];recentKeys=[NSMutableArray array];
-        libraryInit();sessionPolicies=[NSMutableDictionary dictionary];ensureTerminalPolicy();
+        libraryInit();sweepProfiles();sessionPolicies=[NSMutableDictionary dictionary];ensureTerminalPolicy();
         Host *host=[Host new];NSApp.delegate=host;[NSApp run];[host description];return 0;
     }
 }

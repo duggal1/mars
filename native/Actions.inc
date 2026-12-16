@@ -164,7 +164,7 @@ static void route(Str op,Dict a,Reply done){
         if([a[@"action"]isEqual:@"list"]){done(@{@"items":jobs.allValues});return;}
         if(!j){done(marsError(@"Job not found in this session."));return;}
         if([a[@"action"]isEqual:@"stop"]||[a[@"action"]isEqual:@"cancel"]){
-            for(MarsStream *s in recorders[k])[s stop];
+            for(id<MarsRecorder> s in recorders[k])[s stop];
             @synchronized(cancelled){[cancelled addObject:k];}
             [speechTasks[k]cancel];
         }

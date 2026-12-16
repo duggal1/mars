@@ -17,7 +17,7 @@ out.mkdir(parents=True, exist_ok=True)
 name = "Mars-" + args.platform + ("-arm64" if args.platform == "macOS" else "-x64")
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
-    for doc in ["NOTICE.md", "README.md", "docs/licenses/rust.txt"]:
+    for doc in ["LICENSE", "NOTICE.md", "README.md", "docs/licenses/rust.txt"]:
         shutil.copy(root / doc, stage)
     if args.platform == "macOS":
         shutil.copy(root / "docs/licenses/webp.txt", stage)

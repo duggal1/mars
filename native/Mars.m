@@ -20,6 +20,9 @@
 #import <sys/un.h>
 #import <sys/socket.h>
 #import <libproc.h>
+#import <crt_externs.h>
+#import <poll.h>
+#import <spawn.h>
 #import "signals.h"
 
 typedef NSDictionary *Dict;
@@ -88,6 +91,10 @@ static void finish(Dict j,Dict out){
         emitUI(@{@"job":notify});emitUI(@{@"refresh":@YES});
     });
 }
+// Anything that can be stopped through its job.
+@protocol MarsRecorder <NSObject>
+-(void)stop;
+@end
 #include "Library.inc"
 #include "Capture.inc"
 #include "Excerpt.inc"

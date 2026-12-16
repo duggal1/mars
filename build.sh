@@ -35,7 +35,7 @@ cp target/release/mars "$exe"
 cp ui/index.html ui/mark.svg ui/*.css "$res/ui/"
 cp ui/vendor/* "$res/ui/vendor/"
 cp Mars.icns "$res/"
-cp NOTICE.md "$res/"
+cp NOTICE.md LICENSE "$res/"
 ./ui/assemble.sh "$res/ui/bundle.js"
 # Download only provider brand images. No executable UI code comes from the CDN.
 brand(){
