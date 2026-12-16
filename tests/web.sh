@@ -14,10 +14,18 @@ trap '[[ -z "$server" ]] || kill "$server" 2>/dev/null; rm -rf "$tmp"' EXIT
 xcrun clang -fobjc-arc -fblocks -arch arm64 -std=gnu17 -Os -Wall -Wno-unused-function -Wno-deprecated-declarations \
     -mmacosx-version-min=14.0 -I"$prefix/include" tests/web.m -o "$tmp/web" \
     "$prefix/lib/libwebp.a" "$prefix/lib/libsharpyuv.a" -lsqlite3 -Wl,-w "${frameworks[@]}"
-python3 -u -m http.server 0 --bind 127.0.0.1 --directory tests/web >"$tmp/server.log" 2>&1 &
+# http.server looks up the machine's name before it listens, which can take many seconds. A plain TCP server does not.
+python3 -u - tests/web >"$tmp/server.log" 2>&1 <<'PY' &
+import functools,http.server,socketserver,sys
+handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=sys.argv[1])
+server=socketserver.ThreadingTCPServer(("127.0.0.1",0),handler)
+server.daemon_threads=True
+print("port",server.server_address[1])
+server.serve_forever()
+PY
 server=$!
-for _ in $(seq 1 50); do port=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$tmp/server.log" | head -1); [[ -z "$port" ]] || break; sleep 0.1; done
-[[ -n "$port" ]] || { echo 'The local test server did not start.' >&2; exit 1; }
+for _ in $(seq 1 50); do port=$(sed -n 's/^port \([0-9]*\)$/\1/p' "$tmp/server.log" | head -1); [[ -z "$port" ]] || break; sleep 0.1; done
+[[ -n "$port" ]] || { echo 'The local test server did not start.' >&2; cat "$tmp/server.log" >&2; exit 1; }
 site="http://127.0.0.1:$port/"
 mkdir "$tmp/library" "$tmp/crash" "$tmp/home"
 export CFFIXED_USER_HOME="$tmp/home" # credentials and settings stay out of the real home folder
