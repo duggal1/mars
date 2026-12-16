@@ -1,5 +1,5 @@
 // Compile the production translation unit so these tests exercise the same static functions.
-#import "../native/Mars.m"
+#import "fixture.h"
 
 static NSArray *trials(int n, void (^run)(int)){
     NSMutableArray *times=[NSMutableArray array];
@@ -70,7 +70,7 @@ static Dict measure(Dict m){
     NSArray *(^crops)(BOOL)=^NSArray *(BOOL same){
         return trials(9,^(int i){
             double t=same?2.5:1+i*.25;
-            Dict r=readEvidence(m,@{@"mode":@"frame",@"time":@(t),@"x":@(i*10),@"y":@0,@"width":@480,@"height":@270});
+            Dict r=readEvidence(m,@{@"mode":@"frame",@"time":@(t),@"x":@(i*10+(same?0:100)),@"y":@0,@"width":@480,@"height":@270});
             assert([r[@"width"]intValue]==480 && fabs([r[@"time"]doubleValue]-t)<.1 && [r[@"_images"][0] length]);
         });
     };
@@ -83,9 +83,7 @@ static Dict measure(Dict m){
 int main(int argc,const char **argv){
     @autoreleasepool{
         assert(argc==6);
-        root=@(argv[1]);
-        assert(sqlite3_open(join(root,@"bench.sqlite").fileSystemRepresentation,&db)==SQLITE_OK);
-        assert(sqlite3_exec(db,"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE media(id TEXT PRIMARY KEY, name TEXT, path TEXT, kind TEXT, created REAL, bytes INTEGER); CREATE INDEX recent ON media(created DESC);",NULL,NULL,NULL)==SQLITE_OK);
+        startFixture(argv[1]);
         uiStarted=YES;
         player=[AVPlayer new];player.muted=YES;
         layer=[AVPlayerLayer playerLayerWithPlayer:player];
@@ -96,7 +94,6 @@ int main(int argc,const char **argv){
         });
         Dict one=measure(importURL(file(@(argv[4]))));
         Dict two=measure(importURL(file(@(argv[5]))));
-        puts([[[NSString alloc]initWithData:json(@{@"diff_ms":diffs,@"videos":@[one,two]}) encoding:NSUTF8StringEncoding]UTF8String]);
-        sqlite3_close(db);
+        writeResults(@{@"diff_ms":diffs,@"videos":@[one,two]});
     }
 }
