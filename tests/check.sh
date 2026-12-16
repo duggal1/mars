@@ -7,4 +7,4 @@ cc -O2 -Wall -Wextra -std=c11 -pedantic tests/signals.c -o "$tmp/signals" -lm
 "$tmp/signals"
 ui/assemble.sh "$tmp/mars.js"
 if command -v node >/dev/null;then node --check "$tmp/mars.js";node tests/check.mjs;fi
-for s in *.sh ui/*.sh tests/*.sh benchmarks/*.sh;do bash -n "$s";done
+for s in *.sh ui/*.sh tests/*.sh benchmarks/*.sh web/public/*.sh;do bash -n "$s";done

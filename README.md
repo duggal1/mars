@@ -55,9 +55,17 @@ Connecting an agent also installs a hook that stops shell commands which would o
 
 ### macOS
 
-1. Unzip the download and move **Mars.app** to Applications. This build is locally signed and has no Apple notarization ticket. If your Mac requires a trusted build, use the source installer below.
+1. Paste this in Terminal. It installs the latest release, or updates the copy you have, without an administrator password or a macOS warning.
+
+   ```sh
+   curl -fsSL https://duggal1.github.io/mars/install.sh | bash
+   ```
+
+   The [script](web/public/install.sh) checks the download's checksum and that it was signed with the Mars release key.
 2. Open **Agents**, select Codex or Claude Code and choose the capabilities you want to share. Click **Authorize & Connect**. Install the relevant agent CLI first.
 3. Allow Screen Recording in macOS when prompted. Restart the selected client and ask it to capture a window.
+
+**Prefer the zip?** Move **Mars.app** to Applications and open it. Mars is signed with its own free key and is not notarized by Apple, so macOS blocks the first launch of a browser download. Open System Settings, Privacy & Security, and choose **Open Anyway**. You only do this once.
 
 ![Illustrated Agents view with capture, recording and playback selected](docs/readme/agents.svg)
 
