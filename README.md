@@ -45,7 +45,7 @@ Connecting an agent also installs a hook that stops shell commands which would o
 
 | Platform | Edition | Requirements |
 | --- | --- | --- |
-| [macOS ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip) | Native app, CLI and all eight MCP tools | Apple silicon, macOS 14+ |
+| [macOS ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip) | Native app, CLI and all nine MCP tools | Apple silicon, macOS 14+ |
 | [Windows ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip) | Screenshot CLI and three MCP tools | x64 desktop, Windows PowerShell |
 | [Linux ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz) | Screenshot CLI and three MCP tools | x64 desktop, scrot on X11 or grim on supported Wayland compositors, xdg-open |
 
