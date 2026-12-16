@@ -82,6 +82,7 @@ static NSArray *requiredCaps(Str op,Dict a){
     else if([op isEqual:@"record"]){[c addObject:a[@"url"]?@"web_capture":@"screen_recording"];if([a[@"system_audio"]boolValue])[c addObject:@"system_audio"];}
     else if([op isEqual:@"present"])[c addObject:@"media_playback"];
     else if([op isEqual:@"library"])[c addObject:[a[@"action"]isEqual:@"sources"]?@"screen_capture":@"media_library"];
+    else if([op isEqual:@"rename"])[c addObject:@"media_library"];
     else if([op isEqual:@"inspect"])[c addObject:@"media_analysis"];
     else if([op isEqual:@"compose"])[c addObject:@"image_compose"];
     else if([op isEqual:@"schedule"])[c addObject:[a[@"kind"]isEqual:@"reminder"]?@"reminders":@"timers"];

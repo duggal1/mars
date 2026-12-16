@@ -155,6 +155,7 @@ fn execute()->Result<()>{
                     let act=match arg(1){""|"list"=>"list","revoke-all"=>"revokeAll","revoke"=>"revoke",_=>return Err("Use: mars permissions [list|revoke <client>|revoke-all]".into())};
                     ("policy",json!({"action":act,"client":arg(2)}))
                 },
+                "rename" if !arg(1).starts_with('{')=>("rename",json!({"ids":[arg(1)],"names":[args.get(2..).unwrap_or_default().join(" ")]})),
                 "timer"=>("schedule",json!({"kind":"timer","seconds":arg(1).parse::<u64>().map_err(|_|"Specify seconds")?,"label":args[2..].join(" ")})),
                 _=>(verb,serde_json::from_str(if arg(1).is_empty(){"{}"}else{arg(1)}).map_err(|e|e.to_string())?)
             };

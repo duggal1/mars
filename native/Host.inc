@@ -17,11 +17,17 @@ static dispatch_semaphore_t gate(void){
     static dispatch_once_t once;
     dispatch_once(&once,^{ready=dispatch_semaphore_create(0);});return ready;
 }
+// Results that added a file remind the agent to name it.
+static BOOL newMedia(Str op,Dict args,Dict r){
+    if(r[@"error"])return NO;
+    if([op isEqual:@"job"])return [r[@"kind"]isEqual:@"record"]&&[r[@"state"]isEqual:@"ready"];
+    return [op isEqual:@"capture"]||[op isEqual:@"compose"]||([op isEqual:@"present"]&&args[@"path"]);
+}
 static void external(Dict request,Reply done){
     Str op=str(request[@"op"]),client=str(request[@"client"]);
     Dict args=request[@"args"];
     if(![args isKindOfClass:NSDictionary.class]||![@[@"codex",@"claude",@"mcp",@"terminal"]containsObject:client]||
-       ![@[@"capture",@"record",@"library",@"inspect",@"job",@"present",@"schedule",@"compose",@"policy"] containsObject:op]){
+       ![@[@"capture",@"record",@"library",@"inspect",@"job",@"present",@"schedule",@"compose",@"rename",@"policy"] containsObject:op]){
         done(marsError(@"Invalid Mars request."));return;
     }
     for(Str k in args){
@@ -30,8 +36,8 @@ static void external(Dict request,Reply done){
             done(marsError(@"Unexpected argument format."));return;
         }
         if([v isKindOfClass:NSArray.class]){
-            if(!([k isEqual:@"sources"]||[k isEqual:@"ids"])||[(NSArray *)v count]>1000){done(marsError(@"Unexpected list."));return;}
-            for(id item in v)if(![item isKindOfClass:NSString.class]){done(marsError(@"Source IDs must be strings."));return;}
+            if(!([k isEqual:@"sources"]||[k isEqual:@"ids"]||[k isEqual:@"names"])||[(NSArray *)v count]>1000){done(marsError(@"Unexpected list."));return;}
+            for(id item in v)if(![item isKindOfClass:NSString.class]){done(marsError(@"Lists must contain strings."));return;}
         }
     }
     Dict denied=authorize(client,str(request[@"token"]),op,args,[op isEqual:@"policy"]);
@@ -51,6 +57,7 @@ static void external(Dict request,Reply done){
         route(op,args,^(Dict result0){
             Dict result=classify(result0,op,args);
             NSMutableDictionary *timed=[result mutableCopy];
+            if(newMedia(op,args,result))timed[@"next"]=@"Call rename now with a short, clear name for each new file.";
             timed[@"service_ms"]=@((CACurrentMediaTime()-start)*1000);
             mainq(^{
                 if(recentKeys.count>=12){[requests removeObjectForKey:recentKeys.firstObject];[recentKeys removeObjectAtIndex:0];}

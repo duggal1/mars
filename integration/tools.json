@@ -1,7 +1,7 @@
 [
   {
     "name": "capture",
-    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source.",
+    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source. Afterwards call rename with a short, clear name.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -53,7 +53,7 @@
   },
   {
     "name": "record",
-    "description": "Record H.264 MP4 and return a job ID. For a web page pass url: it loads in a hidden browser and nothing appears on the user's screen. For something already on screen pass source or sources. Default 4 seconds. System audio is opt-in and not available with url.",
+    "description": "Record H.264 MP4 and return a job ID. For a web page pass url: it loads in a hidden browser and nothing appears on the user's screen. For something already on screen pass source or sources. Default 4 seconds. System audio is opt-in and not available with url. When the job is ready call rename with a short, clear name.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -112,7 +112,7 @@
   },
   {
     "name": "present",
-    "description": "Open a library ID or import an absolute path with permission. Time in seconds.",
+    "description": "Open a library ID or import an absolute path with permission. Time in seconds. After importing a path call rename if its name is unclear.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -185,6 +185,38 @@
           "description": "Optional stable retry key"
         }
       },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rename",
+    "description": "Give files short, clear names the user can recognize and upload. Call it after every capture, recording and import. Takes many files in one call and finishes in milliseconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Library IDs, up to 1000."
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "One name per ID in the same order, or a single name for all of them, which Mars numbers. Say what the file shows in 2 to 5 plain words, like Raycast launch teaser. No dates, IDs, resolution, underscores or extension."
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional stable retry key"
+        }
+      },
+      "required": [
+        "ids",
+        "names"
+      ],
       "additionalProperties": false
     }
   },

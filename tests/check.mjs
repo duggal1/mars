@@ -3,7 +3,7 @@ import {readFileSync as read} from 'node:fs'
 import vm from 'node:vm'
 const source=p=>read(p,'utf8')
 const schema=JSON.parse(source('integration/tools.json'))
-assert.equal(schema.length,8)
+assert.equal(schema.length,9)
 const impl=source('native/Actions.inc')
 for(const {name,inputSchema} of schema){
  assert.ok(impl.includes('op isEqual:@"'+name+'"'),name)

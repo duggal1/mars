@@ -86,6 +86,24 @@ int main(int argc,const char **argv){
             assert([m[@"name"]isEqual:r[1]] && [[m[@"path"]lastPathComponent]isEqual:r[1]]);
             assert([[NSString stringWithContentsOfFile:m[@"path"] encoding:NSUTF8StringEncoding error:nil]isEqual:r[0]]);
         }
+        // Rename: many at once, one name for a burst, hostile names, case changes and partial failure.
+        Dict named=renameMedia(@[@"old1",@"old2"],@[@"Raycast  launch\nteaser.mp4",@"../../etc/pass:wd"]);
+        assert([named[@"items"][0][@"name"]isEqual:@"Raycast launch teaser.mp4"]);
+        assert([named[@"items"][1][@"name"]isEqual:@"-..-etc-pass-wd.mp4"]);
+        assert([[named[@"items"][1][@"path"]stringByDeletingLastPathComponent]isEqual:day]);
+        assert([renameMedia(@[@"old1"],@[@"raycast Launch teaser"])[@"items"][0][@"name"]isEqual:@"raycast Launch teaser.mp4"]);
+        assert([renameMedia(@[@"old1"],@[@"raycast Launch teaser"])[@"items"][0][@"name"]isEqual:@"raycast Launch teaser.mp4"]);
+        named=renameMedia(@[@"old1",@"old2",@"none"],@[@"Version 1.2"]);
+        assert([named[@"items"][0][@"name"]isEqual:@"Version 1.2.mp4"] && [named[@"items"][1][@"name"]isEqual:@"Version 1.2 2.mp4"]);
+        assert(arr(named[@"errors"]).count==1 && [named[@"errors"][0][@"id"]isEqual:@"none"]);
+        assert(renameMedia(@[@"old1"],@[@" . "])[@"error"] && renameMedia(@[@"old1",@"old2",@"mine"],@[@"a",@"b"])[@"error"]);
+        assert([[NSString stringWithContentsOfFile:media(@"old1")[@"path"] encoding:NSUTF8StringEncoding error:nil]isEqual:@"old1"]);
+        assert([requiredCaps(@"rename",@{})isEqual:@[@"media_library"]]);
+        NSMutableArray *ten=[NSMutableArray array],*titles=[NSMutableArray array];
+        for(int i=0;i<10;i++){[ten addObject:saveImage(a,@"burst.webp")[@"id"]];[titles addObject:[NSString stringWithFormat:@"Scene %d",i]];}
+        double began=CACurrentMediaTime();
+        assert(arr(renameMedia(ten,titles)[@"items"]).count==10);
+        printf("Renamed 10 files in %.2f ms.\n",(CACurrentMediaTime()-began)*1000);
         NSArray *version=fileVersion(first[@"path"]);
         remember(evidenceCache(),version,changed,512);
         assert([evidenceCache() objectForKey:version]);

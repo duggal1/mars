@@ -156,6 +156,13 @@ static void route(Str op,Dict a,Reply done){
         }
         dispatch_async(work,^{done(@{@"items":queryMedia(a),@"folder":root});});return;
     }
+    if([op isEqual:@"rename"]){
+        dispatch_async(work,^{
+            Dict r=renameMedia(arr(a[@"ids"]),arr(a[@"names"]));
+            if(r[@"items"])emitUI(@{@"renamed":r[@"items"],@"refresh":@YES});
+            done(r);
+        });return;
+    }
     if([op isEqual:@"capture"]||[op isEqual:@"record"]){capture(a,[op isEqual:@"record"],done);return;}
     if([op isEqual:@"present"]){playback(a,done);return;}
     if([op isEqual:@"schedule"]){scheduleAction(a,done);return;}

@@ -93,7 +93,7 @@ pub fn listen(client:&str)->Result<()>{
     #[test]fn handshake(){
         let tools:V=serde_json::from_str(TOOLS).unwrap();
         let r=reply(&json!({"method":"tools/list","id":0}),"codex","",&tools).unwrap();
-        assert_eq!(r["result"]["tools"].as_array().unwrap().len(),if cfg!(target_os="macos"){8}else{3});
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(),if cfg!(target_os="macos"){9}else{3});
         assert!(reply(&json!({"method":"notifications/initialized"}),"claude","",&tools).is_none());
         assert_eq!(reply(&json!({"method":"tools/call","params":{"name":"setup"},"id":3}),"codex","",&tools).unwrap()["error"]["code"],-32602);
     }

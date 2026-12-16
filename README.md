@@ -122,6 +122,7 @@ The flag enables capture for that server process. Remove the server entry and st
 | --- | --- |
 | **capture** | A screenshot. On Mac, request a window, a display or a burst of up to 1,000 frames. |
 | **library** | Saved media IDs. On Mac, discover capture sources and search the catalog. |
+| **rename** | Short, clear file names, for any number of files in one call. On Mac. |
 | **present** | Open a result. On Mac, play, pause, seek or loop media. |
 | **record** | A background job for H.264 video of a window, a display or a web page. System audio is opt-in. |
 | **inspect** | A timeline, overview, exact frame, crop, OCR or short audio excerpt. |
