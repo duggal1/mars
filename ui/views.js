@@ -97,22 +97,22 @@ function Timers(){
  rows.map(r=>h('div',{key:r.id,className:'card row'},h('span',{className:'grow'},r.label,h('small',null,when(r.due))),h('code',null,formatTime(Math.max(0,Math.ceil(r.due-now/1000)))),btn('+5 min',()=>run('schedule',{...r,action:'snooze',seconds:300},refresh)),ib('Cancel timer','close',()=>run('schedule',{action:'cancel',id:r.id},refresh)))),
  ask&&h(Modal,{heading:kind==='Reminder'?'Allow Reminders':'Allow notifications',close:()=>open(false)},h('p',null,kind==='Reminder'?'macOS may ask for Reminders access to add this item to your default list.':'macOS may ask for permission to deliver the alert.'),h('div',{className:'row end'},btn('Cancel',()=>open(false)),btn('Set '+kind,save,null,'btn-lit'))))
 }
-function Card({item:m,choose,marked,view,remove}){
+function Card({item:m,choose,picking,marked,view,remove}){
  const origin=ref(null)
- return h('article',{className:'asset'+(marked?' marked':'')},
+ return h('article',{className:'asset'+(picking?' picking':'')+(marked?' marked':'')},
  h('div',{className:'assetHead'},
-  h('button',{className:'mark',role:'checkbox','aria-checked':marked,'aria-label':'Select '+m.name,onClick:choose},h('span',{className:'box'},marked&&icon('check'))),
+  picking&&h('button',{className:'mark',role:'checkbox','aria-checked':marked,'aria-label':'Select '+m.name,onClick:choose},h('span',{className:'box'},marked&&icon('check'))),
   h(MediaName,{text:m.name}),h('button',{className:'discard','aria-label':'Delete '+m.name,onClick:remove},icon('trash'))),
- h('button',{className:'picture','aria-label':'Open '+m.name,
+ h('button',{className:'picture','aria-label':(picking?'Select ':'Open ')+m.name,
   onPointerDown:e=>{origin.current=[e.clientX,e.clientY]},
   onPointerMove:e=>{const p=origin.current;if(p&&e.buttons===1&&Math.hypot(e.clientX-p[0],e.clientY-p[1])>7){
     origin.current=null;post('drag',{id:m.id})}},
-  onClick:e=>{if(e.detail===0||origin.current)view()}},
+  onClick:e=>{if(e.detail===0||origin.current){if(picking)choose(e);else view()}}},
  m.kind==='audio'?h(Matrix,{kind:'Mars',size:6}):h('img',{draggable:false,loading:'lazy',src:'mars-file://thumb/'+m.id,alt:'',onError:e=>{e.target.hidden=true;e.target.nextElementSibling.hidden=false}}),
- h('span',{hidden:true},'Preview unavailable'),m.kind!=='image'&&h('span',{className:'playBadge'},icon('play'))),
+ h('span',{className:'noPreview',hidden:true},'Preview unavailable'),m.kind!=='image'&&h('span',{className:'playBadge'},icon('play'))),
  h('small',{className:'assetInfo'},when(m.created)+' · '+(m.bytes/1e6).toFixed(2)+' MB'))
 }
-function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQuery,remove,everything}){
+function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQuery,remove,everything,picking,setPicking}){
  const [pick,set]=state([]),[mode,choose]=state('Grid')
  const bar=useGlass(pick.length>0&&!pair)
  const trigger=ref(null),anchor=ref(null),search=ref(query)
@@ -131,6 +131,8 @@ function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQu
   }
   set(has(m.id)?pick.filter(x=>x.id!==m.id):[...pick,m])
  }
+ // Checkboxes exist only while Filter is on. Closing it forgets the selection.
+ const done=()=>{set([]);anchor.current=null;setPicking(false)}
  // A selection never outlives what is on screen, so Delete cannot reach files a search has hidden.
  effect(()=>{set([]);anchor.current=null},[query])
  effect(()=>{
@@ -141,11 +143,12 @@ function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQu
   if(pair||blocked)return
   const typing=()=>document.activeElement?.tagName==='INPUT'
   const onKey=e=>{
-   if(typing()||!pick.length)return
-   if(e.key==='Escape')set([])
+   if(typing()||!picking)return
+   if(e.key==='Escape')return done()
+   if(!pick.length)return
    if(['Backspace','Delete'].includes(e.key)){e.preventDefault();remove(pick)}
   }
-  const onHost=({detail:m})=>{if(m.selectAll&&!typing()&&items.length)selectAll()}
+  const onHost=({detail:m})=>{if(m.selectAll&&!typing()&&items.length){setPicking(true);selectAll()}}
   window.addEventListener('keydown',onKey);window.addEventListener('mars',onHost)
   return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('mars',onHost)}
  })
@@ -155,9 +158,10 @@ function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQu
  }})
  return h(F,null,
  h('div',{className:'libraryHead'},h('h1',null,filter),h('span',{className:'grow'}),
-  items.length>0&&btn(whole?'Deselect All':'Select All',whole?()=>set([]):selectAll),
-  h('div',{className:'search'},icon('zoom'),h('input',{'aria-label':'Search media',placeholder:'Search media',value:query,onChange:e=>setQuery(e.target.value)}))),
- items.length?h(Scroll,{onEnd:more},h('div',{className:'grid'},items.map(m=>h(Card,{key:m.id,item:m,marked:has(m.id),choose:e=>toggle(m,e.shiftKey),remove:()=>remove([m]),view:()=>run('present',{id:m.id})}))),more&&h('div',{className:'row center'},btn('Load More',more))):
+  picking&&items.length>0&&btn(whole?'Deselect All':'Select All',whole?()=>set([]):selectAll),
+  h('div',{className:'search'},icon('zoom'),h('input',{'aria-label':'Search media',placeholder:'Search media',value:query,onChange:e=>setQuery(e.target.value)})),
+  (picking||items.length>0)&&btn(picking?'Done':'Filter',picking?done:()=>setPicking(true),picking?null:'filter',picking?'btn-lit':'',{'aria-pressed':picking})),
+ items.length?h(Scroll,{onEnd:more},h('div',{className:'grid'},items.map(m=>h(Card,{key:m.id,item:m,picking,marked:has(m.id),choose:e=>toggle(m,e.shiftKey),remove:()=>remove([m]),view:()=>run('present',{id:m.id})}))),more&&h('div',{className:'row center'},btn('Load More',more))):
  h(Empty,{text:query?'No media matches this search.':'Capture your screen or bring a file into Mars.',action:query?btn('Clear Search',()=>setQuery('')):primary('Import Media',importFiles)}),
  pick.length>0&&h('div',{ref:bar,className:'dock glass glass-dense'},ib('Clear selection','close',()=>set([])),h('span',{className:'count'},pick.length+' selected'),
  two&&canExport&&h(Segments,{items:['Grid','Split','Overlay','Diff'],value:mode,change:choose}),

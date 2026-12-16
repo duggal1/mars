@@ -1,0 +1,12 @@
+.stage.framed{container-type:size;overflow:hidden;padding:0}
+.device{position:relative;flex:none;width:min(94cqw,96cqh*var(--ratio));aspect-ratio:var(--ratio);filter:drop-shadow(0 24px 40px rgb(0 0 0/.55))}
+.device>svg{position:absolute;inset:0;width:100%;height:100%}
+.deviceScreen{position:absolute;overflow:hidden;background:#000;display:flex;flex-direction:column}
+.deviceScreen.over{background:none;pointer-events:none}
+.island{width:100%;height:100%}
+/* Stretches the top row of the page behind the status bar, the way Safari tints it. The blur hides single bright pixels. */
+.safeArea{flex:none;position:relative;overflow:hidden}
+.safeArea::before{content:'';position:absolute;inset:-40px;background:var(--top) top/100% 40000%;filter:blur(24px)}
+.devicePage{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex}
+.stage .devicePage img{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:auto 0;flex:none;align-self:flex-start}
+.viewBar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}

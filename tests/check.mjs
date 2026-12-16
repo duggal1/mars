@@ -55,3 +55,17 @@ for(const [key,expected] of [['ArrowLeft',49],['End',100],['ArrowUp',100],['Home
 slider().onPointerMove({clientX:73,currentTarget:{hasPointerCapture:()=>true,getBoundingClientRect:()=>({left:23,width:200})}})
 assert.equal(position,25)
 console.log('Comparison crop bounds and keyboard and pointer controls passed.')
+
+const frames={}
+vm.runInNewContext(source('ui/device.js')+';Object.assign(globalThis,{devices,deviceShape,landscape,fromPhone})',frames)
+for(const name of Object.keys(frames.devices))for(const flat of [false,true]){
+ const s=frames.deviceShape(name,flat)
+ assert.ok(s.x>0&&s.y>0&&s.x+s.sw<s.W&&s.y+s.sh<s.H,name+': the screen leaves its frame')
+ if(s.island){const [x,y,w,h]=s.island;assert.ok(x>0&&y>0&&x+w<s.sw&&y+h<s.sh,name+': the island leaves the screen')}
+ assert.equal(s.sw>s.sh,flat||name==='Desktop')
+}
+assert.equal(frames.landscape({w:1920,h:1080}),true)
+assert.equal(frames.landscape(null),false)
+assert.equal(frames.fromPhone({w:1206,h:2622}),true)
+assert.equal(frames.fromPhone({w:780,h:1688}),false)
+console.log('Device frame geometry passed.')

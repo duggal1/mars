@@ -32,6 +32,7 @@ static NSWindow *win;
 static WKWebView *web;
 static AVPlayer *player;
 static AVPlayerLayer *layer;
+static CALayer *island;
 static NSView *surface;
 static BOOL looped,loaded;
 static Str selected,root,cache,support;

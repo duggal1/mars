@@ -158,7 +158,14 @@ static void installClients(Dict a,Reply done){
     if([op isEqual:@"videoRect"]){
         [CATransaction begin];[CATransaction setDisableActions:YES];
         surface.frame=NSMakeRect([a[@"x"]doubleValue],web.bounds.size.height-[a[@"y"]doubleValue]-[a[@"h"]doubleValue],[a[@"w"]doubleValue],[a[@"h"]doubleValue]);
-        layer.frame=surface.bounds;layer.hidden=![a[@"w"]doubleValue];[CATransaction commit];return;
+        layer.frame=surface.bounds;layer.hidden=![a[@"w"]doubleValue];
+        double radius=[a[@"radius"]doubleValue];surface.layer.cornerRadius=radius;surface.layer.masksToBounds=radius>0;
+        NSArray *pill=arr(a[@"island"]);island.hidden=pill.count!=4||layer.hidden;
+        if(!island.hidden){
+            double w=[pill[2]doubleValue],h=[pill[3]doubleValue];
+            island.frame=CGRectMake([pill[0]doubleValue],surface.bounds.size.height-[pill[1]doubleValue]-h,w,h);island.cornerRadius=MIN(w,h)/2;
+        }
+        [CATransaction commit];return;
     }
     if([op isEqual:@"compare"]){
         NSArray *ids=arr(a[@"ids"]);
@@ -242,6 +249,7 @@ static void installClients(Dict a,Reply done){
         return event;
     }];surface=[[MediaView alloc]initWithFrame:NSZeroRect];surface.wantsLayer=YES;[holder addSubview:surface];
     player=[AVPlayer new];layer=[AVPlayerLayer playerLayerWithPlayer:player];[surface.layer addSublayer:layer];
+    island=[CALayer layer];island.backgroundColor=NSColor.blackColor.CGColor;island.hidden=YES;[surface.layer addSublayer:island];
     [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
         if(looped && !seeking && !seekScheduled && n.object==player.currentItem){seekLatest(kCMTimeZero);[player play];}
     }];
@@ -249,7 +257,8 @@ static void installClients(Dict a,Reply done){
     self.observer=[NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *timer){
         if(!player.currentItem||!win.visible||!loaded){lastClock=nil;return;}
         double duration=CMTimeGetSeconds(player.currentItem.duration),pos=CMTimeGetSeconds(player.currentTime);
-        Dict clock=@{@"id":selected?:@"",@"playing":@(player.rate!=0),@"duration":@(isfinite(duration)?duration:0),@"time":@(isfinite(pos)?pos:0),@"error":player.currentItem.error.localizedDescription?:@""};
+        CGSize picture=player.currentItem.presentationSize;
+        Dict clock=@{@"width":@(picture.width),@"height":@(picture.height),@"id":selected?:@"",@"playing":@(player.rate!=0),@"duration":@(isfinite(duration)?duration:0),@"time":@(isfinite(pos)?pos:0),@"error":player.currentItem.error.localizedDescription?:@""};
         if(![lastClock isEqual:clock]){
             lastClock=clock;
             emitUI(@{@"playback":clock});

@@ -30,8 +30,9 @@ site="http://127.0.0.1:$port/"
 mkdir "$tmp/library" "$tmp/crash" "$tmp/home"
 export CFFIXED_USER_HOME="$tmp/home" # credentials and settings stay out of the real home folder
 if ! "$tmp/web" "$tmp/library" "$site" check "$seconds" "$minimum"; then
-    # macOS writes the report a moment after a crash. Show where it happened.
-    sleep 5
+    # macOS can take a while to write the report after a crash. Show where it happened.
+    for _ in $(seq 1 60); do ! ls -t ~/Library/Logs/DiagnosticReports/web-*.ips >/dev/null 2>&1 || break; sleep 1; done
+    sleep 2
     python3 - "$tmp" <<'PY'
 import glob,json,os,sys
 for path in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/web-*.ips")):
