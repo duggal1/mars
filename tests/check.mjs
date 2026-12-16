@@ -22,3 +22,20 @@ vm.runInNewContext(source('ui/vendor/react.js'),rt)
 assert.equal(typeof rt.window.ReactDOM.createRoot,'function')
 assert.equal(rt.window.React.version,rt.window.ReactDOM.version)
 console.log('Tool names, schemas, dot engine and React runtime passed.')
+
+const comparison={h:(_tag,props)=>props,icon:()=>null}
+vm.runInNewContext(source('ui/compare.js'),comparison)
+const images=[{width:800,height:600},{width:640,height:900}]
+const area=bounds=>({...comparison.comparisonArea(images,bounds)})
+assert.deepEqual(area(),{x:0,y:0,w:800,h:900})
+assert.deepEqual(area({x:799,y:899,width:1,height:1}),{x:767,y:867,w:33,h:33})
+assert.deepEqual(area({x:0,y:0,width:10,height:10}),{x:0,y:0,w:42,h:42})
+let position=50
+const slider=()=>comparison.Wipe({value:position,change:n=>{position=n}})
+for(const [key,expected] of [['ArrowLeft',49],['End',100],['ArrowUp',100],['Home',0],['ArrowDown',0]]){
+ slider().onKeyDown({key,preventDefault(){}})
+ assert.equal(position,expected)
+}
+slider().onPointerMove({clientX:73,currentTarget:{hasPointerCapture:()=>true,getBoundingClientRect:()=>({left:23,width:200})}})
+assert.equal(position,25)
+console.log('Comparison crop bounds and keyboard and pointer controls passed.')

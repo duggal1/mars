@@ -1,0 +1,42 @@
+.comparison{display:flex;flex:1;flex-direction:column;min-height:0;padding:0 24px;outline:none}
+.compareTop{gap:12px}
+.compareNames,.compareBar{display:grid;align-items:center;gap:16px}
+.compareNames{grid-template-columns:repeat(2,minmax(0,1fr));padding:20px 0 12px}
+.compareNames .row{min-width:0}
+.compareNames .row:last-child{flex-direction:row-reverse}
+.compareNames .names{color:var(--ink-2)}
+.compareNames small{white-space:nowrap;flex:none}
+.compareArea{flex:1;min-height:0;display:grid;place-items:center;grid-template:100% / 100%}
+.compareFrame{isolation:isolate;position:relative;border-radius:var(--r-row);background:var(--void)}
+.exposure,.wipe{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.exposure{background:var(--void)}
+.exposure img{position:absolute;display:block}
+.difference .exposure{background:rgb(0 0 0)}
+.difference .exposure+.exposure{mix-blend-mode:difference}
+.wipe{cursor:ew-resize;touch-action:none}
+.wipeLine{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:var(--ink);box-shadow:0 0 0 1px rgb(0 0 0/.24)}
+.grip{display:flex;align-items:center;justify-content:center;width:36px;height:36px;position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:var(--ink);color:var(--on-light)}
+.grip svg{width:14px;height:14px}
+.compareBar{flex:none;grid-template-columns:1fr auto 1fr;min-height:88px}
+.compareStat{font-variant-numeric:tabular-nums}
+.compareStat small{margin-top:2px}
+.compareFocus{justify-self:end}
+@media(max-width:959px){
+ .compareNames small{display:none}
+ .compareBar{gap:8px}
+ .compareBar .segments button{padding:0 8px}
+}
+@media(max-width:759px){
+ .comparison{padding:0 16px}
+ .compareNames{padding:12px 0}
+ .compareBar{grid-template-columns:1fr auto;padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+ .compareBar .segments{grid-column:1/-1;grid-row:1}
+ .compareStat{font-size:13px}
+}
+@media(min-width:760px){
+ .dock:has(.btn-lit+.btn){width:max-content}
+}
+@media(max-width:759px){
+ .dock:has(.btn-lit+.btn) .segments{order:-1;flex-basis:100%}
+ .dock:has(.btn-lit+.btn) .segments button{padding:0 4px}
+}

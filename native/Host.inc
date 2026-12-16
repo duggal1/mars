@@ -152,6 +152,16 @@ static void installClients(Dict a,Reply done){
         surface.frame=NSMakeRect([a[@"x"]doubleValue],web.bounds.size.height-[a[@"y"]doubleValue]-[a[@"h"]doubleValue],[a[@"w"]doubleValue],[a[@"h"]doubleValue]);
         layer.frame=surface.bounds;layer.hidden=![a[@"w"]doubleValue];[CATransaction commit];return;
     }
+    if([op isEqual:@"compare"]){
+        NSArray *ids=arr(a[@"ids"]);
+        if(ids.count!=2 || [ids.firstObject isEqual:ids.lastObject]){
+            done(marsError(@"Select two different images."));return;
+        }
+        dispatch_async(work,^{
+            compareImages(media(ids[0]),media(ids[1]),NO,done);
+        });
+        return;
+    }
     if([op isEqual:@"copy"]||[op isEqual:@"drag"]){
         Dict item=media(a[@"id"]);if(!item){done(marsError(@"Cannot find this file."));return;}
         NSURL *url=file(item[@"path"]);

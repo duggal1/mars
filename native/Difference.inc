@@ -33,22 +33,31 @@ static Dict difference(CGImageRef before,CGImageRef after,Str previous,BOOL prev
     return out;
 }
 
-static void compareCapture(Dict previous,Dict result,BOOL preview,Reply done){
-    if(result[@"error"]){done(result);return;}
+static Dict comparisonItem(Dict item,CGImageRef image){
+    return @{@"id":item[@"id"],@"name":item[@"name"],
+             @"width":@(CGImageGetWidth(image)),@"height":@(CGImageGetHeight(image))};
+}
+
+static void compareImages(Dict previous,Dict current,BOOL preview,Reply done){
     // Limit peak memory even when several callers share a single capture.
     static dispatch_queue_t comparisons;
     static dispatch_once_t once;
     dispatch_once(&once,^{comparisons=dispatch_queue_create("mars.comparisons",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(comparisons,^{@autoreleasepool{
-        Dict current=arr(result[@"items"]).firstObject;
+        if(![previous[@"kind"] isEqual:@"image"] || ![current[@"kind"] isEqual:@"image"]){
+            done(marsError(@"Choose two available images from the library."));return;
+        }
         Str oldPath=previous[@"path"],newPath=current[@"path"];
         CGImageRef before=allowedFile(oldPath)?readStill(oldPath,0,40000000):NULL;
         CGImageRef after=before && allowedFile(newPath)?readStill(newPath,0,40000000):NULL;
         Dict change=difference(before,after,previous[@"id"],preview);
+        NSMutableDictionary *out=[change mutableCopy];
+        if(change[@"diff"]){
+            out[@"ids"]=@[previous[@"id"],current[@"id"]];
+            out[@"items"]=@[comparisonItem(previous,before),comparisonItem(current,after)];
+        }
         if(before)CGImageRelease(before);
         if(after)CGImageRelease(after);
-        NSMutableDictionary *out=[result mutableCopy];
-        [out addEntriesFromDictionary:change];
         done(out);
     }});
 }

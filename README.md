@@ -107,13 +107,15 @@ The first three tools are available on every platform. [Mac schemas](integration
 
 ### What changed on screen?
 
+In **Library**, select two images in before/after order and choose **Compare**. Drag the divider or use the arrow keys. Home and End reveal either original. **Focus change** frames the changed pixels. **Difference** isolates the visual changes. **Save diff** writes a separate image to the library.
+
 Mac captures save a full lossless image. By default the agent gets a preview. To compare a single screenshot against an earlier one, pass its image ID as `compare_to` on the same source.
 
 ```json
 {"source":"window:123","compare_to":"previous-image-id","show":false}
 ```
 
-Mars returns `diff.changed`, the changed pixel count and, for changes, a top-left bounding rectangle in native pixels. MCP sends only that crop. Unchanged screens send no image. A resize counts the whole new frame as changed. Comparisons require screen capture, media library and image composition grants. Use `compose` with `mode: "diff"` to save a separate difference image.
+Mars returns `diff.changed`, the changed pixel count and, for changes, a top-left bounding rectangle in native pixels. MCP sends only that crop. Unchanged screens send no image. A resize counts the whole new frame as changed. Set `show: true` to open the comparison in Mars. The default stays headless. Comparisons require screen capture, media library and image composition grants. Use `compose` with `mode: "diff"` to save a separate difference image.
 
 ## Architecture
 

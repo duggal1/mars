@@ -41,9 +41,13 @@ int main(int argc,const char **argv){
         Dict first=saveImage(a,@"before.webp"),second=saveImage(b,@"after.webp");
         assert(media(first[@"id"]) && media(second[@"id"]));
         dispatch_semaphore_t finished=dispatch_semaphore_create(0);
-        compareCapture(first,@{@"items":@[second]},YES,^(Dict out){
+        compareImages(first,second,NO,^(Dict out){
             assert([out[@"diff"][@"bounds"]isEqual:rect]);
-            assert([out[@"items"][0][@"id"]isEqual:second[@"id"]]);
+            assert([out[@"items"][0][@"id"]isEqual:first[@"id"]]);
+            assert([out[@"items"][1][@"id"]isEqual:second[@"id"]]);
+            assert([out[@"items"][0][@"width"]intValue]==5);
+            assert([out[@"items"][1][@"height"]intValue]==4);
+            assert(!out[@"_images"]);
             dispatch_semaphore_signal(finished);
         });
         assert(!dispatch_semaphore_wait(finished,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC)));
