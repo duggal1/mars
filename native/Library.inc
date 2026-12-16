@@ -103,6 +103,58 @@ static Dict deleteMedia(NSArray *ids){
     }}
     return @{@"deleted":deleted,@"failed":@(failed),@"problem":problem?:@""};
 }
+// Move a file and its row together. Returns nil when both moved.
+static Str moveMedia(Str key,Str from,Str to){
+    NSError *e=nil;
+    // A change of capitals is the same file on a Mac disk, so it needs a plain rename.
+    if([from.lowercaseString isEqual:to.lowercaseString]){
+        if(rename(from.fileSystemRepresentation,to.fileSystemRepresentation))return @"Could not rename the file.";
+    }else if(![fm() moveItemAtPath:from toPath:to error:&e])return e.localizedDescription?:@"Could not rename the file.";
+    sqlite3_stmt *s=NULL;int rc=SQLITE_ERROR;
+    if(sqlite3_prepare_v2(db,"UPDATE media SET name=?,path=? WHERE id=?",-1,&s,NULL)==SQLITE_OK){
+        int i=1;for(Str v in @[to.lastPathComponent,to,key])sqlite3_bind_text(s,i++,v.UTF8String,-1,SQLITE_TRANSIENT);
+        rc=sqlite3_step(s);
+    }
+    sqlite3_finalize(s);
+    if(rc==SQLITE_DONE)return nil;
+    rename(to.fileSystemRepresentation,from.fileSystemRepresentation);
+    return @"Could not update the Mars index.";
+}
+// The file keeps its own extension. Slashes, colons and control characters never reach the disk.
+static Str cleanName(Str name,Str ext){
+    if([@[@"mp4",@"mov",@"webp",@"png",@"jpg",@"jpeg",@"wav",@"mp3",@"m4a"]containsObject:name.pathExtension.lowercaseString]||
+       [name.pathExtension.lowercaseString isEqual:ext.lowercaseString])name=name.stringByDeletingPathExtension;
+    name=[[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/:\\"]]componentsJoinedByString:@"-"];
+    NSMutableCharacterSet *gap=[NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];
+    [gap formUnionWithCharacterSet:NSCharacterSet.controlCharacterSet];
+    NSMutableArray *words=[NSMutableArray array];
+    for(Str w in [name componentsSeparatedByCharactersInSet:gap])if(w.length)[words addObject:w];
+    name=[words componentsJoinedByString:@" "];
+    if(name.length>80)name=[name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:80].location];
+    name=[name stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]];
+    return !name.length?nil:ext.length?[name stringByAppendingPathExtension:ext]:name;
+}
+// One name per ID, or one name for all of them, which is then numbered.
+static Dict renameMedia(NSArray *ids,NSArray *names){
+    if(!ids.count||!(names.count==ids.count||names.count==1))return marsError(@"Pass ids with one name each, or a single name for all of them.");
+    NSMutableArray *items=[NSMutableArray array],*errors=[NSMutableArray array];
+    @synchronized(reservedPaths()){
+        for(NSUInteger i=0;i<ids.count;i++){@autoreleasepool{
+            Dict m=media(ids[i]);
+            Str from=m[@"path"],name=m?cleanName(str(names[names.count==1?0:i]),from.pathExtension):nil;
+            Str problem=!m?@"File missing.":!name?@"The name is empty.":nil;
+            if(!problem&&![from.lastPathComponent isEqual:name]){
+                BOOL same=[from.lastPathComponent.lowercaseString isEqual:name.lowercaseString];
+                Str dir=from.stringByDeletingLastPathComponent,to=same?join(dir,name):freePath(dir,name);
+                problem=moveMedia(m[@"id"],from,to);if(!same)releasePath(to);
+            }
+            if(problem)[errors addObject:@{@"id":ids[i],@"error":problem}];
+            else [items addObject:media(ids[i])?:m];
+        }}
+    }
+    if(!items.count)return marsError(errors.firstObject[@"error"]);
+    return @{@"items":items,@"errors":errors};
+}
 // Mars 0.2.1 and older saved "5c094c37-1-Clip.mp4". Give those files their real names once.
 // Only a file whose prefix and name both match its own row is touched.
 static void tidyNames(void){
@@ -119,15 +171,7 @@ static void tidyNames(void){
     for(NSArray *row in old){
         Str from=row[1];if(!allowedFile(from))continue;
         Str to=freePath(from.stringByDeletingLastPathComponent,row[2]);
-        if([fm() moveItemAtPath:from toPath:to error:nil]){
-            int rc=SQLITE_ERROR;
-            if(sqlite3_prepare_v2(db,"UPDATE media SET name=?,path=? WHERE id=?",-1,&s,NULL)==SQLITE_OK){
-                int i=1;for(Str v in @[to.lastPathComponent,to,row[0]])sqlite3_bind_text(s,i++,v.UTF8String,-1,SQLITE_TRANSIENT);
-                rc=sqlite3_step(s);
-            }
-            sqlite3_finalize(s);
-            if(rc!=SQLITE_DONE)[fm() moveItemAtPath:to toPath:from error:nil];
-        }
+        moveMedia(row[0],from,to);
         releasePath(to);
     }
 }

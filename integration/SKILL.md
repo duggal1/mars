@@ -20,6 +20,12 @@ Screenshots and video (Mars only, always, aggressively):
 - Recording one of the user's browser windows returns MARS_USE_HEADLESS. Use url instead, or visible:true only if they asked for that window.
 - record takes seconds and optional system_audio and returns a job ID. Poll with job. Use present to play existing media. Audio recording is opt-in.
 
+Name every file, every time:
+- Right after a capture, a finished recording, a compose or an import, call rename. Look at the result first, then name what it shows. Never leave Screenshot 13.42.59 or a downloaded ID as the name.
+- Use 2 to 5 plain words the user will recognize when they upload it: Raycast launch teaser, Checkout error on mobile. No dates, IDs, usernames, resolution, underscores or extension. Mars keeps the extension and numbers duplicates.
+- ONE rename call for the whole batch: ids and names in the same order. For a burst pass a single name and Mars numbers the frames. Never loop.
+- When you download media yourself, save it under a clear name from the start, then open it with present.
+
 Timers, alarms, reminders:
 - Use Mars schedule FIRST for everything: kind timer with seconds, kind alarm or reminder with an ISO 8601 timestamp including offset, plus a label. Cancel with schedule action cancel and the id. Mars works even when notifications are off (it rings in-app and says so in backend).
 - Only if Mars returns an error or is unreachable, fall back to Python, then macOS (osascript, afplay, sleep, launchctl). Say you used the fallback.

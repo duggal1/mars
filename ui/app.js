@@ -13,6 +13,10 @@ function App(){
  effect(()=>{
   const handle=({detail:m})=>{
    if(m.refresh)refresh(n=>n+1)
+   if(m.renamed){
+    const fresh=new Map(m.renamed.map(x=>[x.id,x])),swap=list=>list.map(x=>fresh.get(x.id)||x)
+    setItems(swap);setBatch(old=>old&&swap(old));select(old=>old&&fresh.get(old.id)||old)
+   }
    if(m.deleted){
     const gone=new Set(m.deleted),keep=list=>list.filter(x=>!gone.has(x.id))
     setItems(keep);setBatch(old=>old&&keep(old));select(old=>old&&gone.has(old.id)?null:old)

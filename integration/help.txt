@@ -7,8 +7,10 @@ mars record '{"seconds":4}'   Record a clip
 mars record '{"url":"https://example.com","seconds":20,"scroll":true}'
                               Record a web page in a hidden browser
 mars library '{"action":"sources"}'
+mars rename ID "Launch teaser"  Give a file a clear name
+mars rename '{"ids":["...","..."],"names":["...","..."]}'
 mars inspect '{"id":"...","mode":"index"}'
-mars tools                    Print all eight tool schemas
+mars tools                    Print all nine tool schemas
 mars setup codex claude       Connect both clients
 mars remove codex claude      Remove Mars entries only
 mars status                   Show managed connections
