@@ -173,7 +173,7 @@ static void route(Str op,Dict a,Reply done){
         if([a[@"action"]isEqual:@"stop"]||[a[@"action"]isEqual:@"cancel"]){
             for(id<MarsRecorder> s in recorders[k])[s stop];
             @synchronized(cancelled){[cancelled addObject:k];}
-            [speechTasks[k]cancel];
+            if(speechTasks[k])finishSpeech(j,marsError(@"Speech recognition cancelled."));
         }
         done(j);return;
     }

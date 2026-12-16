@@ -16,6 +16,25 @@ int main(int argc,const char **argv){
     @autoreleasepool{
         assert(argc==2);
         root=@(argv[1]);
+        AVMutableComposition *silent=[AVMutableComposition composition];
+        [silent addMutableTrackWithMediaType:AVMediaTypeVideo preferredTrackID:kCMPersistentTrackID_Invalid];
+        for(int i=0;i<100;i++)assert(!speechReader(silent));
+        NSURL *wav=file([root stringByAppendingPathComponent:@"speech.wav"]);
+        @autoreleasepool{
+            AVAudioFormat *format=[[AVAudioFormat alloc]initStandardFormatWithSampleRate:48000 channels:2];
+            NSMutableDictionary *settings=[format.settings mutableCopy];
+            settings[AVLinearPCMIsNonInterleaved]=@NO;
+            AVAudioFile *audio=[[AVAudioFile alloc]initForWriting:wav settings:settings error:nil];
+            AVAudioPCMBuffer *buffer=[[AVAudioPCMBuffer alloc]initWithPCMFormat:format frameCapacity:4800];
+            buffer.frameLength=4800;
+            for(int channel=0;channel<2;channel++)memset(buffer.floatChannelData[channel],0,4800*sizeof(float));
+            assert([audio writeFromBuffer:buffer error:nil]);
+        }
+        AVAssetReader *reader=speechReader([AVURLAsset URLAssetWithURL:wav options:nil]);
+        CMSampleBufferRef sample=[reader.outputs.firstObject copyNextSampleBuffer];
+        assert(sample&&CMSampleBufferGetNumSamples(sample)>0);
+        CFRelease(sample);
+        [reader cancelReading];
         CGImageRef a=fixture(5,NO),b=fixture(5,YES),wide=fixture(6,NO);
         Dict same=difference(a,a,@"prev",YES);
         assert([same[@"diff"][@"changed"]isEqual:@NO] && !same[@"_images"]);

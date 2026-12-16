@@ -175,22 +175,74 @@ static Dict readEvidence(Dict m,Dict a){
     return result;
 }
 static NSMutableDictionary *speechTasks;
+// A URL request opens an audio mix asynchronously and can abort the process
+// on silent recordings. Decode one track ourselves and send only PCM to Speech.
+static AVAssetReader *speechReader(AVAsset *asset){
+    AVAssetTrack *track=[asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
+    if(!track)return nil;
+    AVAssetReader *reader=[[AVAssetReader alloc]initWithAsset:asset error:nil];
+    AVAssetReaderTrackOutput *output=[[AVAssetReaderTrackOutput alloc]initWithTrack:track outputSettings:@{
+        AVFormatIDKey:@(kAudioFormatLinearPCM),AVLinearPCMBitDepthKey:@16,
+        AVLinearPCMIsFloatKey:@NO,AVLinearPCMIsBigEndianKey:@NO,AVLinearPCMIsNonInterleaved:@NO}];
+    if(![reader canAddOutput:output])return nil;
+    [reader addOutput:output];
+    return [reader startReading]?reader:nil;
+}
+static void finishSpeech(Dict j,Dict result){
+    Str key=j[@"id"];
+    if(!speechTasks[key])return;
+    id task=speechTasks[key];
+    [speechTasks removeObjectForKey:key];
+    if(result[@"error"]&&task!=NSNull.null)[task cancel];
+    finish(j,result);
+}
 static void transcribe(Dict m,Dict j){
-    [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus status){mainq(^{
-        SFSpeechRecognizer *r=[[SFSpeechRecognizer alloc]initWithLocale:NSLocale.currentLocale];
-        if(status!=SFSpeechRecognizerAuthorizationStatusAuthorized||!r.supportsOnDeviceRecognition){
-            finish(j,marsError(@"On-device speech is unavailable for this locale or permission was denied."));return;
-        }
-        SFSpeechURLRecognitionRequest *req=[[SFSpeechURLRecognitionRequest alloc]initWithURL:file(m[@"path"])];
-        req.requiresOnDeviceRecognition=YES;req.shouldReportPartialResults=NO;
-        Str k=j[@"id"];
-        SFSpeechRecognitionTask *task=[r recognitionTaskWithRequest:req resultHandler:^(SFSpeechRecognitionResult *res,NSError *e){
-            if(!e&&!res.isFinal)return;
-            NSMutableArray *spans=[NSMutableArray array];
-            for(SFTranscriptionSegment *seg in res.bestTranscription.segments)[spans addObject:@{@"t":@(seg.timestamp),@"duration":@(seg.duration),@"word":seg.substring}];
-            finish(j,e?marsError(e.localizedDescription):@{@"asset":m[@"id"],@"speech":spans});
-            mainq(^{[speechTasks removeObjectForKey:k];});
-        }];
-        if(task)speechTasks[k]=task;
-    });}];
+    Str key=j[@"id"];
+    if(speechTasks.count){finish(j,marsError(@"Speech recognition is busy. Retry after the current job."));return;}
+    speechTasks[key]=NSNull.null;
+    dispatch_async(scans,^{@autoreleasepool{
+        AVAssetReader *reader=speechReader([AVURLAsset URLAssetWithURL:file(m[@"path"]) options:nil]);
+        mainq(^{
+            if(!speechTasks[key])return;
+            if(!reader){finishSpeech(j,marsError(@"No readable audio track. Record with system_audio enabled or select an audio file."));return;}
+            [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus status){mainq(^{
+                if(!speechTasks[key])return;
+                SFSpeechRecognizer *r=[[SFSpeechRecognizer alloc]initWithLocale:NSLocale.currentLocale];
+                if(status!=SFSpeechRecognizerAuthorizationStatusAuthorized||!r.supportsOnDeviceRecognition){
+                    finishSpeech(j,marsError(@"On-device speech is unavailable for this locale or permission was denied."));return;
+                }
+                SFSpeechAudioBufferRecognitionRequest *req=[SFSpeechAudioBufferRecognitionRequest new];
+                req.requiresOnDeviceRecognition=YES;req.shouldReportPartialResults=NO;
+                SFSpeechRecognitionTask *task=[r recognitionTaskWithRequest:req resultHandler:^(SFSpeechRecognitionResult *res,NSError *e){
+                    if(!e&&!res.isFinal)return;
+                    mainq(^{
+                        NSMutableArray *spans=[NSMutableArray array];
+                        for(SFTranscriptionSegment *seg in res.bestTranscription.segments)[spans addObject:@{@"t":@(seg.timestamp),@"duration":@(seg.duration),@"word":seg.substring}];
+                        finishSpeech(j,e?marsError(e.localizedDescription):@{@"asset":m[@"id"],@"speech":spans});
+                    });
+                }];
+                if(!task){finishSpeech(j,marsError(@"Speech recognition could not start."));return;}
+                speechTasks[key]=task;
+                dispatch_async(scans,^{
+                    AVAssetReaderOutput *output=reader.outputs.firstObject;
+                    CMSampleBufferRef b;
+                    BOOL sent=NO;
+                    while(!stopped(key)&&task.state<=SFSpeechRecognitionTaskStateRunning&&(b=[output copyNextSampleBuffer])){
+                        @autoreleasepool{
+                            if(CMSampleBufferGetNumSamples(b)>0){[req appendAudioSampleBuffer:b];sent=YES;}
+                            CFRelease(b);
+                        }
+                    }
+                    if(!sent||reader.status==AVAssetReaderStatusFailed){
+                        mainq(^{finishSpeech(j,marsError(@"Unable to decode speech audio."));});
+                    }else{
+                        [req endAudio];
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,60*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+                            finishSpeech(j,marsError(@"Speech recognition timed out after decoding."));
+                        });
+                    }
+                });
+            });}];
+        });
+    }});
 }
