@@ -1,0 +1,13 @@
+{
+  "dropped": 9,
+  "errors": [],
+  "partial": 0,
+  "requested": 50,
+  "service_ms": 1504.2171249806415,
+  "saved": 50,
+  "unique_ids": 50,
+  "unique_pts": 50,
+  "width": 2000,
+  "height": 1520,
+  "bytes": 23526900
+}
