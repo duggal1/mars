@@ -67,6 +67,25 @@ int main(int argc,const char **argv){
         assert([gone[@"deleted"]isEqual:@[lost[@"id"]]] && [gone[@"failed"]isEqual:@1]);
         assert([fm() removeItemAtPath:outside error:nil]);
         assert(queryMedia(@{}).count==3 && media(first[@"id"]) && media(second[@"id"]));
+        // Names stay plain, take a number when used, and old coded names are cleaned up.
+        assert([first[@"name"]isEqual:@"before.webp"] && [[first[@"path"]lastPathComponent]isEqual:@"before.webp"]);
+        Dict twin=saveImage(a,@"before.webp");
+        assert([twin[@"name"]isEqual:@"before 2.webp"] && media(twin[@"id"]));
+        Str one=outputPath(@"Same.mp4"),next=outputPath(@"same.mp4");
+        assert([one.lastPathComponent isEqual:@"Same.mp4"] && [next.lastPathComponent isEqual:@"same 2.mp4"]);
+        assert([outputPath(@".hidden.mp4").lastPathComponent isEqual:@"hidden.mp4"]);
+        Str day=[first[@"path"]stringByDeletingLastPathComponent];
+        for(NSArray *r in @[@[@"old1",@"5c094c37-1-Clip.mp4",@"Clip.mp4"],@[@"old2",@"8e43a39c-3-Clip.mp4",@"Clip.mp4"],@[@"mine",@"5c094c37-1-kept.mp4",@"5c094c37-1-kept.mp4"]]){
+            Str p=join(day,r[1]);assert([r[0] writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+            Str row=[NSString stringWithFormat:@"INSERT INTO media VALUES('%@','%@','%@','video',%d,4)",r[0],r[2],p,[r[0]isEqual:@"old2"]?2:1];
+            assert(!sqlite3_exec(db,row.UTF8String,NULL,NULL,NULL));
+        }
+        tidyNames();tidyNames();
+        for(NSArray *r in @[@[@"old1",@"Clip.mp4"],@[@"old2",@"Clip 2.mp4"],@[@"mine",@"5c094c37-1-kept.mp4"]]){
+            Dict m=media(r[0]);
+            assert([m[@"name"]isEqual:r[1]] && [[m[@"path"]lastPathComponent]isEqual:r[1]]);
+            assert([[NSString stringWithContentsOfFile:m[@"path"] encoding:NSUTF8StringEncoding error:nil]isEqual:r[0]]);
+        }
         NSArray *version=fileVersion(first[@"path"]);
         remember(evidenceCache(),version,changed,512);
         assert([evidenceCache() objectForKey:version]);

@@ -263,7 +263,7 @@ int mars_main(void){
         globalFrames=dispatch_semaphore_create(MAX(12,2*(long)NSProcessInfo.processInfo.activeProcessorCount));ctx=[CIContext contextWithOptions:@{kCIContextCacheIntermediates:@NO}];
         events=[EKEventStore new];cancelled=[NSMutableSet set];
         jobs=[NSMutableDictionary dictionary];requests=[NSMutableDictionary dictionary];permissions=[NSMutableDictionary dictionary];grants=[NSMutableDictionary dictionary];recorders=[NSMutableDictionary dictionary];speechTasks=[NSMutableDictionary dictionary];pending=[NSMutableArray array];recentKeys=[NSMutableArray array];
-        libraryInit();sweepProfiles();sessionPolicies=[NSMutableDictionary dictionary];ensureTerminalPolicy();
+        libraryInit();tidyNames();sweepProfiles();sessionPolicies=[NSMutableDictionary dictionary];ensureTerminalPolicy();
         Host *host=[Host new];NSApp.delegate=host;[NSApp run];[host description];return 0;
     }
 }

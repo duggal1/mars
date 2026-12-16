@@ -24,7 +24,7 @@ static Dict movieSettings(int width,int height,int fps){
 static Dict publishMovie(Str partial,Str name,Dict facts){
     Str dest=outputPath(name);NSError *e=nil;
     if(![fm() moveItemAtPath:partial toPath:dest error:&e])return marsError(e.localizedDescription);
-    NSMutableDictionary *m=[storeFile(dest,name,@"video")mutableCopy];
+    NSMutableDictionary *m=[storeFile(dest,@"video")mutableCopy];
     if(m[@"error"])return m;
     [m addEntriesFromDictionary:facts];
     AVURLAsset *asset=[AVURLAsset URLAssetWithURL:file(dest) options:nil];
@@ -43,7 +43,7 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
 @property(nonatomic,strong) dispatch_semaphore_t permits;
 @property(nonatomic,strong) NSMutableDictionary *frames;
 @property(nonatomic,copy) Reply result;
-@property(nonatomic,copy) NSString *source,*path;
+@property(nonatomic,copy) NSString *source,*path,*stamp;
 @property(nonatomic) NSInteger previewCount;
 @property(nonatomic) int width,height,target,count,dropped;
 @property(nonatomic) BOOL movie,stopped,started,manual,oneshot;
@@ -77,7 +77,7 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
     [self.writer endSessionAtSourceTime:end];[self.video markAsFinished];[self.audio markAsFinished];
     [self.writer finishWritingWithCompletionHandler:^{
         if(self.writer.status!=AVAssetWriterStatusCompleted){self.result(marsError(self.writer.error.localizedDescription));return;}
-        self.result(publishMovie(self.path,@"Recording.mp4",@{@"source":self.source,@"start_pts":@(CMTimeGetSeconds(self.first)),
+        self.result(publishMovie(self.path,[NSString stringWithFormat:@"Recording %@.mp4",self.stamp],@{@"source":self.source,@"start_pts":@(CMTimeGetSeconds(self.first)),
             @"frames":@(self.count),@"dropped":@(self.dropped),@"width":@(self.width),@"height":@(self.height)}));
         self.result=nil;self.stream=nil;
     }];
@@ -138,7 +138,8 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
     if(!pic&&!im){dispatch_semaphore_signal(globalFrames);dispatch_semaphore_signal(self.permits);return;}
     int idx=self.count;self.last=pts;self.count++;
     dispatch_group_async(self.group,encodes,^{@autoreleasepool{
-        Str frameName=[NSString stringWithFormat:@"Frame %03d.webp",idx+1];
+        Str frameName=self.target==1?[NSString stringWithFormat:@"Screenshot %@.webp",self.stamp]:
+            [NSString stringWithFormat:@"Screenshot %@ %03d.webp",self.stamp,idx+1];
         id thumbnail=idx<self.previewCount?(pic?pictureThumbnail(pic,window):imageThumbnail(im)):nil;
         if(window && pic){
             for(int row=0;row<pic->height;row++)
@@ -154,6 +155,7 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
     if(self.count==self.target)[self end:nil];
 }
 -(void)begin:(SCContentFilter *)f args:(Dict)a{
+    self.stamp=clockName();
     self.queue=dispatch_queue_create("mars.capture",DISPATCH_QUEUE_SERIAL);
     self.permits=dispatch_semaphore_create(MAX(6,(long)NSProcessInfo.processInfo.activeProcessorCount));self.group=dispatch_group_create();self.frames=[NSMutableDictionary dictionary];
     self.target=bounded([a[@"count"]intValue]?:1,1,1000);
