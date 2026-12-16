@@ -9,6 +9,7 @@ Screenshots and video (Mars only, always, aggressively):
 - Every screen recording goes through the Mars record tool. Never use screencapture -v, ffmpeg, QuickTime or AVFoundation scripts.
 - Batch: ONE capture call for any number of frames (count up to 1000, native resolution, lossless WebP). 100 frames take seconds. Never loop single calls. Use show:false when you do not need the user's gallery.
 - Use library with action sources to find a window ID, then capture with source and count. Without a source it captures the main display. Report actual counts; a static screen yields fewer distinct frames.
+- To check a UI change, pass the previous screenshot ID as compare_to on a single capture of the same source. Check diff.changed and diff.bounds. Mars saves the full screenshot and sends just the changed rectangle, with no image for an unchanged screen. A resize counts the whole new frame as changed.
 - record takes seconds and optional system_audio and returns a job ID. Poll with job. Use present to play existing media. Audio recording is opt-in.
 
 Timers, alarms, reminders:

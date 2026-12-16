@@ -105,21 +105,45 @@ The flag enables capture for that server process. Remove the server entry and st
 
 The first three tools are available on every platform. [Mac schemas](integration/tools.json) · [Portable schemas](integration/portable.json)
 
+### What changed on screen?
+
+Mac captures save a full lossless image. By default the agent gets a preview. To compare a single screenshot against an earlier one, pass its image ID as `compare_to` on the same source.
+
+```json
+{"source":"window:123","compare_to":"previous-image-id","show":false}
+```
+
+Mars returns `diff.changed`, the changed pixel count and, for changes, a top-left bounding rectangle in native pixels. MCP sends only that crop. Unchanged screens send no image. A resize counts the whole new frame as changed. Comparisons require screen capture, media library and image composition grants. Use `compose` with `mode: "diff"` to save a separate difference image.
+
 ## Architecture
 
 ![Mac architecture from the MCP client through Rust and the host to capture, storage and playback](docs/readme/architecture.svg)
 
 **One host owns the Mac session.** Each client starts a Rust stdio process. The [protocol layer](src/protocol.rs) dispatches JSON-RPC requests, checks argument types and allows up to 16 tool calls in flight per connection. The [Mac bridge](src/macos.rs) connects to a per-user Unix socket and starts the host in the background if necessary. The native host checks the peer, evaluates the [client grant](native/Policy.inc), and routes the operation. A stable request ID lets the host recognize a retry.
 
-**Capture has a bounded memory budget.** [ScreenCaptureKit](native/Capture.inc) provides pixel buffers. Opaque displays can go directly from BGRA into lossless WebP. Windows use a separate color-managed path when transparency matters. Per-stream and global semaphores limit outstanding work. When capacity runs out, the stream counts dropped frames. On a static screen, fewer distinct frames may arrive before the deadline.
+**Capture has a bounded memory budget.** [ScreenCaptureKit](native/Capture.inc) provides pixel buffers. Opaque displays can go directly from BGRA into lossless WebP. For window screenshots the compositor converts to sRGB and Mars restores straight alpha before encoding. Per-stream and global semaphores limit outstanding work. When capacity runs out, the stream counts dropped frames. On a static screen, fewer distinct frames may arrive before the deadline.
 
 **Media files and metadata have different lifetimes.** [The library](native/Library.inc) writes media under `~/Movies/Mars/YYYY-MM-DD/` before adding a row to SQLite. The catalog uses write-ahead logging. [Analysis](native/Analysis.inc) decodes frames, samples luminance on a 160 × 90 grid and records change events. Vision runs OCR on up to 16 high-change moments. An agent can request the original frame when a small detail matters.
 
-**Presentation is explicit.** Capture, recording and composition default to hidden for external callers. [The host](native/Host.inc) loads the WebKit interface when there is something to show. AVPlayer handles playback. The portable [Rust implementation](src/portable.rs) shares the MCP transport and delegates capture and viewing to the desktop.
+**Presentation is explicit.** Capture, recording and composition default to hidden for external callers. [The host](native/Host.inc) loads the WebKit interface when there is something to show. AVPlayer reuses an unchanged local item on replay. During scrubbing, Mars keeps the latest pending target and skips intermediate requests. The portable [Rust implementation](src/portable.rs) shares the MCP transport and delegates capture and viewing to the desktop.
 
 ## Performance
 
-One 8 GB Apple silicon Mac under load. These are observations from development runs, not guarantees. CLI, MCP and encoder timings measure different amounts of work.
+**Apple M1 · 8 GB RAM** · [Method, sample counts and raw JSON](benchmarks/README.md)
+
+| Native operation | Before | After |
+| --- | ---: | ---: |
+| Recorded window frame to saved WebP and preview | 108.74 ms | 78.49 ms |
+| Compose and save difference image | 209.22 ms | 146.42 ms |
+| Replay to decoded frame, 1080p60 | 210.89 ms | 173.36 ms |
+| Replay to decoded frame, 4K30 | 236.87 ms | 210.42 ms |
+| Different 4K crops at one timestamp, with OCR | 464.72 ms | 12.64 ms |
+| Identical 4K inspect request, warm cache | 480.78 ms | 0.55 ms |
+| New 4K timestamps, with OCR | 305.44 ms | 336.13 ms |
+
+These medians exclude MCP transport. Window processing starts with captured pixels. Gains above 100× apply only to cache hits. New 4K timestamps were slower in this run.
+
+### Earlier development runs
 
 | Measurement | Result | Scope |
 | --- | ---: | --- |
@@ -128,22 +152,24 @@ One 8 GB Apple silicon Mac under load. These are observations from development r
 | 15-frame burst | 579 ms | One request |
 | 100-frame burst | 5.7 s | 100 frames returned |
 | Lossless WebP encode | 89 ms | One 2880 × 1800 frame, previously 4,401 ms |
-| 50 concurrent screenshots | 0.75 s | 50 saved, compared with 44 in 2.51 s using macOS screencapture |
+| 50 concurrent screenshots | 0.75 s | 50 successful replies. Unique files were not counted. |
 | 50 video frame crops | 3.2 s | 50 completed |
 | 50 library queries | 0.21 s | 50 completed, median 36 ms |
 | 20 image compositions | 3.67 s | 20 completed |
 | 50 simultaneous recordings | 14 accepted | 24 completed with retries in a separate run |
 
-The screenshot comparison uses separate concurrent calls. A single 50-frame burst took 4.05 s with zero drops. Video recording is memory intensive. Run smaller groups on an 8 GB machine.
+The historical **3.3×** compares 50 concurrent CLI calls per side. Apple’s `screencapture` ran once per PNG and succeeded 44/50 times in 2.51 s. Mars returned 50/50 in 0.75 s including WebP saves and SQLite indexing. Calls can share frames. It was never a direct ScreenCaptureKit benchmark. [Full methodology](benchmarks/README.md#what-the-33-figure-measured)
+
+A single 50-frame burst took 4.05 s with zero drops. Video recording is memory intensive. Run smaller groups on an 8 GB machine.
 
 | Footprint | Measured |
 | --- | ---: |
-| Signed Mac executable | 816,560 bytes |
-| Full Mac app bundle | 3,941,652 bytes |
+| Signed Mac executable | 833,200 bytes |
+| Full Mac app bundle | 3,958,697 bytes |
 | Codex MCP process | 2.8 MiB |
 | Separate Mac host | 48.2 MiB |
 
-The memory figures are physical footprint snapshots from vmmap. The bridge alone does not represent the full application. [Benchmark runner](tests/bench.py) · [Verification notes](docs/verification.md)
+The size figures are from the optimized signed build. The memory figures are earlier physical footprint snapshots from vmmap. The bridge alone does not represent the full application. [Benchmark runner](tests/bench.py) · [Verification notes](docs/verification.md)
 
 ## Development
 

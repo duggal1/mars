@@ -1,0 +1,22 @@
+{
+  "screenshot x50  macOS screencapture (png)": {
+    "ok": 44,
+    "n": 50,
+    "wall_s": 2.51,
+    "p50": 1881,
+    "p95": 2054,
+    "max": 2078,
+    "per_s": 17.5,
+    "note": ""
+  },
+  "screenshot x50  Mars, 50 separate calls": {
+    "ok": 50,
+    "n": 50,
+    "wall_s": 0.75,
+    "p50": 654,
+    "p95": 723,
+    "max": 738,
+    "per_s": 67.0,
+    "note": "shared-with max 1"
+  }
+}

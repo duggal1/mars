@@ -23,11 +23,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify published M1 benchmark pairs
+        if: runner.os == 'Linux'
+        run: |
+          echo '### Recorded Apple M1 · 8 GB medians' >> "$GITHUB_STEP_SUMMARY"
+          python benchmarks/report.py >> "$GITHUB_STEP_SUMMARY"
       - name: Build and verify Apple silicon app
         if: runner.os == 'macOS'
         run: |
           brew list --versions webp >/dev/null || brew install webp
           ./build.sh
+          ./benchmarks/run.sh --check
       - name: Build and test portable server
         if: runner.os != 'macOS'
         shell: bash

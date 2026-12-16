@@ -75,7 +75,10 @@ static void removePolicy(Str client){
 }
 static NSArray *requiredCaps(Str op,Dict a){
     NSMutableArray *c=[NSMutableArray array];
-    if([op isEqual:@"capture"])[c addObject:@"screen_capture"];
+    if([op isEqual:@"capture"]){
+        [c addObject:@"screen_capture"];
+        if(a[@"compare_to"])[c addObjectsFromArray:@[@"media_library",@"image_compose"]];
+    }
     else if([op isEqual:@"record"]){[c addObject:@"screen_recording"];if([a[@"system_audio"]boolValue])[c addObject:@"system_audio"];}
     else if([op isEqual:@"present"])[c addObject:@"media_playback"];
     else if([op isEqual:@"library"])[c addObject:[a[@"action"]isEqual:@"sources"]?@"screen_capture":@"media_library"];

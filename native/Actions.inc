@@ -64,12 +64,62 @@ static void scheduleAction(Dict a,Reply done){
         }];
     }];
 }
+// Main queue only. While a seek is in flight, keep just the latest scrub target.
+static NSUInteger seekGeneration;
+static BOOL seeking,seekScheduled;
+static CMTime desiredTime;
+static void resetSeeks(void){
+    seekGeneration++;
+    seeking=NO;seekScheduled=NO;
+    [player.currentItem cancelPendingSeeks];
+}
+static void seekLatest(CMTime target){
+    if(!player.currentItem)return;
+    desiredTime=target;
+    if(seeking)return;
+    seeking=YES;
+    NSUInteger generation=seekGeneration;
+    [player seekToTime:target toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero
+        completionHandler:^(BOOL finished){
+            mainq(^{
+                if(generation!=seekGeneration)return;
+                seeking=NO;
+                if(CMTimeCompare(target,desiredTime)!=0)seekLatest(desiredTime);
+            });
+        }];
+}
+
+static void scrub(CMTime target){
+    if(!player.currentItem)return;
+    desiredTime=target;
+    if(seeking || seekScheduled)return;
+    seekScheduled=YES;
+    NSUInteger generation=seekGeneration;
+    mainq(^{
+        if(generation!=seekGeneration)return;
+        seekScheduled=NO;
+        seekLatest(desiredTime);
+    });
+}
+
 static void present(Dict item,BOOL play,double t){
-    [player pause];selected=item[@"id"];layer.hidden=YES;looped=NO;
-    if(![item[@"kind"]isEqual:@"image"]){
-        AVPlayerItem *pi=[AVPlayerItem playerItemWithURL:file(item[@"path"])];
-        [player replaceCurrentItemWithPlayerItem:pi];if(t>0)[player seekToTime:CMTimeMakeWithSeconds(t,600)];
-        if(play)[player play];
+    static NSArray *selectedVersion;
+    BOOL image=[item[@"kind"]isEqual:@"image"];
+    NSArray *version=image?nil:fileVersion(item[@"path"]);
+    BOOL same=[selected isEqual:item[@"id"]];
+    BOOL reuse=same && [version isEqual:selectedVersion] && player.currentItem &&
+        player.currentItem.status==AVPlayerItemStatusReadyToPlay;
+    [player pause];
+    resetSeeks();
+    if(!same)layer.hidden=YES;
+    selected=item[@"id"];selectedVersion=version;looped=NO;
+    if(!image){
+        if(!reuse){
+            AVPlayerItem *pi=[AVPlayerItem playerItemWithURL:file(item[@"path"])];
+            [player replaceCurrentItemWithPlayerItem:pi];
+        }
+        if(reuse || t>0)seekLatest(CMTimeMakeWithSeconds(MAX(0,t),60000));
+        if(play)[player playImmediatelyAtRate:1];
     }else [player replaceCurrentItemWithPlayerItem:nil];
     front();emitUI(@{@"present":item});
 }
@@ -82,10 +132,10 @@ static void playback(Dict a,Reply done){
     if([action isEqual:@"pause"]){[player pause];done(@{});return;}
     if([action isEqual:@"volume"]){player.volume=bounded([a[@"volume"]floatValue],0,1);done(@{});return;}
     if([action isEqual:@"loop"]){looped=[a[@"loop"]boolValue];done(@{});return;}
-    if([action isEqual:@"seek"]){[player seekToTime:CMTimeMakeWithSeconds(MAX(0,[a[@"time"]doubleValue]),60000) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];done(@{});return;}
-    if([action isEqual:@"step"]){[player pause];[player.currentItem stepByCount:[a[@"delta"]intValue]];done(@{});return;}
+    if([action isEqual:@"seek"]){scrub(CMTimeMakeWithSeconds(MAX(0,[a[@"time"]doubleValue]),60000));done(@{});return;}
+    if([action isEqual:@"step"]){[player pause];resetSeeks();[player.currentItem stepByCount:[a[@"delta"]intValue]];done(@{});return;}
     if(!a[@"id"]&&!a[@"path"]&&selected){
-        if(CMTimeCompare(player.currentTime,player.currentItem.duration)>=0)[player seekToTime:kCMTimeZero];
+        if(!seeking && !seekScheduled && CMTimeCompare(player.currentTime,player.currentItem.duration)>=0)seekLatest(kCMTimeZero);
         [player play];done(@{});return;
     }
     dispatch_async(work,^{

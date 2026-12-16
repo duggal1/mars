@@ -209,12 +209,17 @@ static void installClients(Dict a,Reply done){
     }];surface=[[MediaView alloc]initWithFrame:NSZeroRect];surface.wantsLayer=YES;[holder addSubview:surface];
     player=[AVPlayer new];layer=[AVPlayerLayer playerLayerWithPlayer:player];[surface.layer addSublayer:layer];
     [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-        if(looped&&n.object==player.currentItem){[player seekToTime:kCMTimeZero];[player play];}
+        if(looped && !seeking && !seekScheduled && n.object==player.currentItem){seekLatest(kCMTimeZero);[player play];}
     }];
+    __block Dict lastClock=nil;
     self.observer=[NSTimer scheduledTimerWithTimeInterval:.15 repeats:YES block:^(NSTimer *timer){
-        if(!player.currentItem||!win.visible||!loaded)return;
+        if(!player.currentItem||!win.visible||!loaded){lastClock=nil;return;}
         double duration=CMTimeGetSeconds(player.currentItem.duration),pos=CMTimeGetSeconds(player.currentTime);
-        emitUI(@{@"playback":@{@"playing":@(player.rate!=0),@"duration":@(isfinite(duration)?duration:0),@"time":@(isfinite(pos)?pos:0),@"error":player.currentItem.error.localizedDescription?:@""}});
+        Dict clock=@{@"id":selected?:@"",@"playing":@(player.rate!=0),@"duration":@(isfinite(duration)?duration:0),@"time":@(isfinite(pos)?pos:0),@"error":player.currentItem.error.localizedDescription?:@""};
+        if(![lastClock isEqual:clock]){
+            lastClock=clock;
+            emitUI(@{@"playback":clock});
+        }
     }];
     UNUserNotificationCenter.currentNotificationCenter.delegate=self;
     if(!headless){front();ensureScreenListing();}

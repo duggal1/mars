@@ -1,0 +1,17 @@
+<!doctype html><title>Mars benchmark fixture</title>
+<style>body{margin:0;color:white;background:#101116;font:36px system-ui}main{margin:6vw}section{display:grid;grid-template-columns:repeat(20,1fr);gap:4px}div{background:#303235;aspect-ratio:1;border-radius:5px}div.on{background:#ed8359}progress{width:100%;accent-color:#eb885a}</style>
+<main>Mars　 /　 Capture benchmark<p><progress max="200"></progress></p><section></section></main>
+<script>
+const grid = document.querySelector('section')
+const bar = document.querySelector('progress')
+const cells = Array.from({length:200},()=>grid.appendChild(document.createElement('div')))
+let frame=0
+function update(){
+  cells[frame].className=''
+  frame=(frame+1)%200
+  cells[frame].className='on'
+  bar.value=frame
+  requestAnimationFrame(update)
+}
+update()
+</script>
