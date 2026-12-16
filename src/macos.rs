@@ -199,19 +199,19 @@ fn execute()->Result<()>{
             let mut input=String::new();
             io::stdin().lock().take(MAX).read_to_string(&mut input).map_err(|e|e.to_string())?;
             let request=serde_json::from_str::<V>(&input).map_err(|e|e.to_string())?;
-            println!("{}",rpc(&request).unwrap_or_else(|e|fail("MARS_IPC_ERROR",&e,true)));Ok(())
+            emit!("{}",rpc(&request).unwrap_or_else(|e|fail("MARS_IPC_ERROR",&e,true)));Ok(())
         },
-        "hook"=>{println!("{}",json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":include_str!("../integration/context.txt").trim()}}));Ok(())},
+        "hook"=>{emit!("{}",json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":include_str!("../integration/context.txt").trim()}}));Ok(())},
         "guard"=>{
             // Fail open and stay local: a broken guard must never block the agent or start the app.
             let mut input=String::new();
-            if io::stdin().lock().take(MAX).read_to_string(&mut input).is_ok(){if let Some(reply)=guard::check(&input){println!("{reply}")}}
+            if io::stdin().lock().take(MAX).read_to_string(&mut input).is_ok(){if let Some(reply)=guard::check(&input){emit!("{reply}")}}
             Ok(())
         },
-        "doctor"=>{println!("{}",doctor()?);Ok(())},
-        "setup"|"remove"|"status"=>{println!("{}",setup::run(verb,&args[1..])?);Ok(())},
-        "help"|"--help"|"-h"=>{println!("{}",include_str!("../integration/help.txt"));Ok(())},
-        "tools"=>{println!("{}",protocol::TOOLS);Ok(())},
+        "doctor"=>{emit!("{}",doctor()?);Ok(())},
+        "setup"|"remove"|"status"=>{emit!("{}",setup::run(verb,&args[1..])?);Ok(())},
+        "help"|"--help"|"-h"=>{emit!("{}",include_str!("../integration/help.txt"));Ok(())},
+        "tools"=>{emit!("{}",protocol::TOOLS);Ok(())},
         _=>{
             let (op,params)=match verb{
                 "play"|"show"=>( "present",json!({"path":fs::canonicalize(arg(1)).map_err(|e|e.to_string())?,"action":verb})),
@@ -227,7 +227,7 @@ fn execute()->Result<()>{
             let mut out=rpc(&json!({"op":op,"args":params,"client":"terminal","token":enroll("terminal")?}))?;
             if let Some(m)=out.as_object_mut(){m.remove("_images");m.remove("_wav");}
             if let Some(err)=out["error"].as_str(){return Err(err.into())}
-            println!("{out}");Ok(())
+            emit!("{out}");Ok(())
         }
     }
 }

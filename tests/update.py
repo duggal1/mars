@@ -47,7 +47,10 @@ def reached(reply,what):
 
 watchdog=threading.Timer(150,lambda:os._exit(print("update test timed out",flush=True) or 1)); watchdog.daemon=True; watchdog.start()
 try:
-    copy(app); agent=Agent(); reached(agent.library(),"first call starts Mars")
+    copy(app)
+    read,write=os.pipe(); os.close(read) # nobody is listening
+    assert subprocess.run([exe,"tools"],stdout=write,env=env).returncode==0; os.close(write); print("ok a closed reader is not a crash")
+    agent=Agent(); reached(agent.library(),"first call starts Mars")
     swap(True); reached(agent.library(),"open session works after an update")
     swap(True,delete=True); reached(agent.library(),"and after the old app is deleted")
     swap(False); reached(agent.library(),"and when the old host was still running")

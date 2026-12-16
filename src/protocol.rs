@@ -79,7 +79,7 @@ pub fn listen(client:&str)->Result<()>{
                     updated=now;
                     if fresh!=*tools{
                         tools=std::sync::Arc::new(fresh);
-                        println!("{}",json!({"jsonrpc":"2.0","method":"notifications/tools/list_changed"}));
+                        emit!("{}",json!({"jsonrpc":"2.0","method":"notifications/tools/list_changed"}));
                     }
                 }
             }
@@ -92,7 +92,7 @@ pub fn listen(client:&str)->Result<()>{
                 }else{
                     let tools=tools.clone();let token=token.clone();
                     inflight.push(thread::spawn(move||{
-                        if let Some(v)=reply(&msg,client,&token,&tools){println!("{v}")}
+                        if let Some(v)=reply(&msg,client,&token,&tools){emit!("{v}")}
                     }));
                     None
                 }
@@ -100,7 +100,7 @@ pub fn listen(client:&str)->Result<()>{
             Ok(msg)=>reply(&msg,client,&token,&tools),
             Err(_)=>Some(json!({"id":null,"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"}}))
         };
-        if let Some(r)=response{println!("{r}");}
+        if let Some(r)=response{emit!("{r}");}
     }
     for task in inflight{let _=task.join();}
     Ok(())

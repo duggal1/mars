@@ -129,11 +129,11 @@ fn main() {
         Some("capture" | "present" | "library") => {
             rpc(&json!({"op":args[0],"args":{"id":args.get(1)}})).map(|mut v| {
                 v.as_object_mut().unwrap().remove("_images");
-                println!("{v}")
+                emit!("{v}")
             })
         }
         Some("tools") => {
-            println!("{}", protocol::TOOLS);
+            emit!("{}", protocol::TOOLS);
             Ok(())
         }
         _ => {
