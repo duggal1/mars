@@ -47,7 +47,7 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
 @property(nonatomic) NSInteger previewCount;
 @property(nonatomic) int width,height,target,count,dropped;
 @property(nonatomic) BOOL movie,stopped,started,manual,oneshot;
-@property(nonatomic) CMTime first,last;
+@property(nonatomic) CMTime first,last,lastAudio;
 @property(nonatomic) double seconds;
 @end
 @implementation MarsStream
@@ -68,15 +68,20 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
             self.result(answer);self.result=nil;self.stream=nil;
         });return;
     }
-    if(error||!self.started||self.writer.status!=AVAssetWriterStatusWriting){
+    if(error||!self.count||self.writer.status!=AVAssetWriterStatusWriting){
         if(self.writer.status==AVAssetWriterStatusWriting)[self.writer cancelWriting];
         [fm() removeItemAtPath:self.path error:nil];
-        self.result(marsError(error?:self.writer.error.localizedDescription?:@"No video frames received."));return;
+        self.result(marsError(error?:self.writer.error.localizedDescription?:@"No video frames received."));
+        self.result=nil;self.stream=nil;return;
     }
     CMTime end=CMTimeAdd(self.first,CMTimeMakeWithSeconds(self.manual?MAX(.01,CMTimeGetSeconds(CMTimeSubtract(self.last,self.first))+.016):self.seconds,60000));
     [self.writer endSessionAtSourceTime:end];[self.video markAsFinished];[self.audio markAsFinished];
     [self.writer finishWritingWithCompletionHandler:^{
-        if(self.writer.status!=AVAssetWriterStatusCompleted){self.result(marsError(self.writer.error.localizedDescription));return;}
+        if(self.writer.status!=AVAssetWriterStatusCompleted){
+            [fm() removeItemAtPath:self.path error:nil];
+            self.result(marsError(self.writer.error.localizedDescription));
+            self.result=nil;self.stream=nil;return;
+        }
         self.result(publishMovie(self.path,[NSString stringWithFormat:@"Recording %@.mp4",self.stamp],@{@"source":self.source,@"start_pts":@(CMTimeGetSeconds(self.first)),
             @"frames":@(self.count),@"dropped":@(self.dropped),@"width":@(self.width),@"height":@(self.height)}));
         self.result=nil;self.stream=nil;
@@ -91,7 +96,10 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
     CMTime pts=CMSampleBufferGetPresentationTimeStamp(b);
     if(!CMTIME_IS_NUMERIC(pts)){if(self.oneshot)pts=CMClockGetTime(CMClockGetHostTimeClock());else return;}
     if(type==SCStreamOutputTypeAudio){
-        if(self.started&&self.audio.readyForMoreMediaData&&CMTimeCompare(pts,self.first)>=0)[self.audio appendSampleBuffer:b];
+        if(!self.count||!self.audio.readyForMoreMediaData||CMTimeCompare(pts,self.first)<0)return;
+        if(CMTIME_IS_VALID(self.lastAudio)&&CMTimeCompare(pts,self.lastAudio)<=0)return;
+        if(![self.audio appendSampleBuffer:b]){[self end:self.writer.error.localizedDescription?:@"Encoder refused audio."];return;}
+        self.lastAudio=pts;
         return;
     }
     CVPixelBufferRef pb=CMSampleBufferGetImageBuffer(b);if(!pb)return;
@@ -102,9 +110,10 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
     if(!self.started){
         self.started=YES;self.first=pts;
         if(self.movie){
-            if(![self.writer startWriting]){[self end:self.writer.error.localizedDescription];return;}
+            if(![self.writer startWriting]){[self end:self.writer.error.localizedDescription?:@"Encoder failed to start."];return;}
             [self.writer startSessionAtSourceTime:pts];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(self.seconds*NSEC_PER_SEC)),self.queue,^{[self end:nil];});
+            __weak MarsStream *session=self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(self.seconds*NSEC_PER_SEC)),self.queue,^{[session end:nil];});
         }
     }
     if(self.movie){
