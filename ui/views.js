@@ -107,14 +107,21 @@ function Card({item:m,choose,marked,view}){
  h('div',{className:'assetInfo'},h(MediaName,{text:m.name}),h('small',null,when(m.created)+' · '+(m.bytes/1e6).toFixed(2)+' MB')),
  h('button',{className:'box mark',role:'checkbox','aria-checked':marked,'aria-label':'Select '+m.name,onClick:choose},marked&&icon('check')))
 }
-function Gallery({items,more,importFiles,filter,query,setQuery}){
+function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQuery}){
  const [pick,set]=state([]),[mode,choose]=state('Grid')
- const bar=useGlass(pick.length>0)
+ const bar=useGlass(pick.length>0&&!pair)
+ const trigger=ref(null)
+ const canCompare=pick.length===2&&pick.every(id=>items.some(m=>m.id===id&&m.kind==='image'))
+ if(pair)return h(Comparison,{key:pair.ids.join(':'),pair,blocked,close:()=>{
+  compare(null)
+  requestAnimationFrame(()=>trigger.current?.focus())
+ }})
  return h(F,null,
  h('div',{className:'libraryHead'},h('h1',null,filter),h('div',{className:'search'},icon('zoom'),h('input',{'aria-label':'Search media',placeholder:'Search media',value:query,onChange:e=>setQuery(e.target.value)}))),
  items.length?h(Scroll,{onEnd:more},h('div',{className:'grid'},items.map(m=>h(Card,{key:m.id,item:m,marked:pick.includes(m.id),choose:()=>set(pick.includes(m.id)?pick.filter(k=>k!==m.id):[...pick,m.id]),view:()=>run('present',{id:m.id})}))),more&&h('div',{className:'row center'},btn('Load More',more))):
  h(Empty,{text:query?'No media matches this search.':'Capture your screen or bring a file into Mars.',action:query?btn('Clear Search',()=>setQuery('')):primary('Import Media',importFiles)}),
  pick.length>0&&h('div',{ref:bar,className:'dock glass glass-dense'},ib('Clear selection','close',()=>set([])),h('code',null,pick.length),
  h(Segments,{items:['Grid','Split','Overlay','Diff'],value:mode,change:choose}),
- btn('Export',()=>run('compose',{ids:pick,mode:mode.toLowerCase()},()=>set([])),'compare','btn-lit',{disabled:mode!=='Grid'&&pick.length!==2})))
+ canCompare&&btn('Compare',()=>compare({ids:pick}),'compare','btn-lit',{ref:trigger}),
+ btn('Export',()=>run('compose',{ids:pick,mode:mode.toLowerCase()},()=>set([])),'download',canCompare?'':'btn-lit',{disabled:mode!=='Grid'&&pick.length!==2})))
 }

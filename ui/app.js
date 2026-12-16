@@ -2,10 +2,11 @@ const panes={Library:'All local media',Agents:'Codex and Claude Code'}
 function App(){
  const [view,setView]=state('Agents'),[items,setItems]=state([]),[batch,setBatch]=state(null),[query,search]=state(''),[selected,select]=state(null)
  const [drawer,open]=state(false),[notice,setNotice]=state(null),[paused,pause]=state(false),[modal,dialog]=state(null),[clientsState,status]=state({}),[jobs,setJobs]=state([]),[version,refresh]=state(0),[limit,size]=state(60),[filter,filterBy]=state('All')
+ const [pair,compare]=state(null)
  const first=ref(true),active=jobs.filter(j=>j.state==='running'),recording=active.find(j=>['capture','record'].includes(j.kind))
  function go(p){
   if(selected)post('present',{action:'pause'})
-  select(null);setBatch(null);search('');filterBy('All');size(60);setView(p);open(false)
+  compare(null);select(null);setBatch(null);search('');filterBy('All');size(60);setView(p);open(false)
  }
  function agents(){run('connect',{},d=>{status(d);if(first.current&&Object.values(d).includes('Installed'))setView('Library');first.current=false})}
  effect(()=>{
@@ -13,8 +14,9 @@ function App(){
    if(m.refresh)refresh(n=>n+1)
    if(m.error)notify(m.error,true)
    if(m.notice)notify(m.notice)
-   if(m.present){first.current=false;select(m.present);setView('Library');open(false)}
-   if(m.gallery){first.current=false;select(null);setBatch(m.gallery);search('');setView('Library')}
+   if(m.comparison){first.current=false;select(null);setBatch(null);setView('Library');open(false);compare(m.comparison)}
+   if(m.present){compare(null);first.current=false;select(m.present);setView('Library');open(false)}
+   if(m.gallery){compare(null);first.current=false;select(null);setBatch(m.gallery);search('');setView('Library')}
    if(m.job){
     setJobs(old=>[m.job,...old.filter(j=>j.id!==m.job.id&&j.state==='running')])
     if(m.job.error)notify(m.job.error,true)
@@ -55,12 +57,12 @@ function App(){
   ib('Show navigation','menu',toggle,{className:'btn round mobile'}),
   h('span',{className:'muted crumb'},'Mars'),h('span',{className:'crumb'},icon('next')),h('span',null,view),
   h('div',{className:'grow'}),recording&&btn('Stop',()=>run('job',{id:recording.id,action:'stop'}),'stop','recording'),
-  view==='Library'&&!!visible.length&&!selected&&btn('Import Media',importFiles,'add'),
+  view==='Library'&&!!visible.length&&!selected&&!pair&&btn('Import Media',importFiles,'add'),
   ib('Fullscreen','max',windowAction('max'))),
  !bridge&&h('div',{className:'offline'},'Preview only. Open Mars.app for local access.'),
  selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,hidden:blocked}):
- view==='Library'?h(F,null,h('div',{className:'filters'},batch?btn('All Media',()=>setBatch(null),'prev'):h(Segments,{items:['All','Images','Video','Audio'],value:filter,change:v=>{search('');filterBy(v);size(60)}})),
- h(Gallery,{key:filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
+ view==='Library'?h(F,null,!pair&&h('div',{className:'filters'},batch?btn('All Media',()=>setBatch(null),'prev'):h(Segments,{items:['All','Images','Video','Audio'],value:filter,change:v=>{search('');filterBy(v);size(60)}})),
+ h(Gallery,{pair,compare,blocked,key:filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
  h(Scroll,{key:view},views[view]())),
  modal&&h(Modal,{heading:modal.heading,close:()=>dialog(null)},h('p',null,modal.text),h('div',{className:'row end'},btn('Cancel',()=>dialog(null)),btn(modal.action,()=>{dialog(null);modal.fn()},null,'btn-lit'))),
  h('div',{role:'status',className:'notices'},notice&&h('div',{className:'toast glass glass-dense',onMouseEnter:()=>pause(true),onMouseLeave:()=>pause(false),onFocus:()=>pause(true),onBlur:()=>pause(false)},

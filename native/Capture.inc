@@ -309,11 +309,23 @@ static void capture(Dict a,BOOL movie,Reply done){
             done(marsError(@"compare_to requires an existing Mars image ID."));return;
         }
         NSMutableDictionary *raw=[a mutableCopy];
-        raw[@"preview"]=@NO;
+        raw[@"preview"]=@NO;raw[@"show"]=@NO;
         // Diff is per caller. Only the current screenshot can be shared.
         mainq(^{
             captureRaw(raw,NO,^(Dict result){
-                compareCapture(previous,result,![a[@"preview"]isEqual:@NO],done);
+                if(result[@"error"]){done(result);return;}
+                Dict current=arr(result[@"items"]).firstObject;
+                compareImages(previous,current,![a[@"preview"]isEqual:@NO],^(Dict review){
+                    NSMutableDictionary *out=[result mutableCopy];
+                    for(Str key in @[@"diff",@"_images",@"error"])if(review[key])out[key]=review[key];
+                    if(show(a) && review[@"diff"]){
+                        mainq(^{
+                            [player pause];layer.hidden=YES;front();
+                            emitUI(@{@"comparison":@{@"ids":review[@"ids"],@"items":review[@"items"],@"diff":review[@"diff"]}});
+                        });
+                    }
+                    done(out);
+                });
             });
         });
     });
