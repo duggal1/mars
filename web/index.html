@@ -4,43 +4,160 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#06070d">
-  <meta name="description" content="Give Codex and Claude Code local screen capture with Mars. Download for macOS, Windows and Linux.">
   <title>Mars — Screen capture for AI agents</title>
+  <meta name="description" content="Mars is a free, open source MCP server that gives Claude Code and Codex screenshots, screen recordings, screenshot diffs and video inspection. Native on macOS, with screenshot editions for Windows and Linux.">
+  <link rel="canonical" href="https://duggal1.github.io/mars/">
+  <link rel="alternate" type="text/plain" title="Mars for agents" href="https://duggal1.github.io/mars/llms.txt">
+  <link rel="alternate" type="text/plain" title="Mars, full documentation" href="https://duggal1.github.io/mars/llms-full.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Mars — Screen capture for AI agents">
+  <meta property="og:description" content="Let Claude Code and Codex see what you see. Free and open source.">
+  <meta property="og:url" content="https://duggal1.github.io/mars/">
+  <meta property="og:image" content="https://duggal1.github.io/mars/card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@graph":[
+    {"@type":"SoftwareApplication","@id":"https://duggal1.github.io/mars/#app","name":"Mars","url":"https://duggal1.github.io/mars/",
+     "description":"Local Model Context Protocol server that lets AI agents such as Claude Code and Codex take screenshots, record the screen or a website, compare captures and inspect video.",
+     "applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later on Apple silicon, Windows x64, Linux x64",
+     "downloadUrl":"https://github.com/duggal1/mars/releases/latest","softwareHelp":"https://github.com/duggal1/mars#readme",
+     "license":"https://www.gnu.org/licenses/agpl-3.0.html","isAccessibleForFree":true,
+     "image":"https://duggal1.github.io/mars/card.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+     "featureList":["Screenshots of a display, a window or a web page","Bursts of up to 1,000 frames in one request","H.264 recording of a window, a display or a web page in a hidden browser","Screenshot diff that returns only the changed region","Frame, OCR and audio inspection of recordings","Timers, alarms and reminders","Per-agent permissions that can be revoked"]},
+    {"@type":"SoftwareSourceCode","name":"Mars","codeRepository":"https://github.com/duggal1/mars","programmingLanguage":["Rust","Objective-C"],"license":"https://www.gnu.org/licenses/agpl-3.0.html","targetProduct":{"@id":"https://duggal1.github.io/mars/#app"}}
+  ]}
+  </script>
   <script type="module" src="./landscape.ts"></script>
+  <script type="module" src="./planet.ts"></script>
+  <script type="module" src="./page.ts"></script>
   <script type="module" src="./copy.ts"></script>
 </head>
 <body>
-  <div class="scene" aria-hidden="true"><canvas></canvas></div>
-  <nav aria-label="Main">
-    <a class="brand" href="./"><img src="../logo.svg" alt="" width="36" height="36">Mars</a>
-    <a href="https://github.com/duggal1/mars#quick-start">Docs</a>
-    <a class="github" href="https://github.com/duggal1/mars"><img src="/icons/github.svg" width="17" height="17" alt="">GitHub</a>
-  </nav>
+  <div class="hero">
+    <div class="scene" aria-hidden="true"><canvas></canvas></div>
+    <nav aria-label="Main">
+      <a class="brand" href="./"><img src="../logo.svg" alt="" width="36" height="36">Mars</a>
+      <a class="wide" href="#diff">Features</a>
+      <a class="wide" href="#speed">Benchmarks</a>
+      <a href="https://github.com/duggal1/mars#quick-start">Docs</a>
+      <a class="github" href="https://github.com/duggal1/mars"><img src="/icons/github.svg" width="17" height="17" alt="">GitHub</a>
+    </nav>
+    <header>
+      <h1>Let your agent see<br>what you see.</h1>
+      <p>Share a screenshot with Codex or Claude Code<br> without leaving the conversation.</p>
+      <div class="downloads" role="group" aria-label="Download Mars">
+        <a class="primary" href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip">
+          <img alt="" src="/icons/apple.svg" width="23" height="23">Download for Mac
+        </a>
+        <div class="install">
+          <code>curl -fsSL https://duggal1.github.io/mars/install.sh | bash</code>
+          <button type="button" data-copy aria-label="Copy the install command">Copy</button>
+        </div>
+        <p class="hint">On a Mac, paste this in Terminal for an install with no macOS warning.</p>
+        <div class="portable">
+          <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip" aria-label="Download Windows x64 screenshot CLI"><img alt="" src="/icons/windows.svg" width="14" height="14">Windows</a>
+          <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz" aria-label="Download Linux x64 screenshot CLI"><img alt="" src="/icons/linux.svg" width="17" height="17">Linux</a>
+          <span>x64 CLI</span>
+        </div>
+      </div>
+    </header>
+  </div>
+
   <main>
-    <h1>Let your agent see<br>what you see.</h1>
-    <p>Share a screenshot with Codex or Claude Code<br> without leaving the conversation.</p>
-    <div class="downloads" role="group" aria-label="Download Mars">
-      <a class="primary" href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip" aria-label="Download for Mac">
-        <img alt="" src="/icons/apple.svg" width="23" height="23">
-        Download for Mac
-      </a>
+    <section class="film" aria-label="Film">
+      <div class="reel">
+        <video src="/film.mp4" poster="/film.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Mars in thirty silent seconds. An agent is asked what changed, Mars wipes between two captures, and only the changed button is sent back."></video>
+        <button type="button" aria-label="Play the film" data-state="paused"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path class="go" d="M4.5 2.4 13 8l-8.5 5.6Z"/><path class="stop" d="M4 3h2.6v10H4zM9.4 3H12v10H9.4z"/></svg></button>
+      </div>
+    </section>
+
+    <section id="diff" class="diff">
+      <div class="words">
+        <h2>Only the change<br>gets sent.</h2>
+        <p>Mars compares two captures pixel by pixel and hands your agent only the part that is different. Nothing changed? No image is sent at all.</p>
+      </div>
+      <div class="wipe">
+        <div class="shot after"><canvas class="skyline" aria-hidden="true"></canvas><b>Production</b><span class="state live"><svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 6 12l7.5-8"/></svg>Live</span></div>
+        <div class="shot before" aria-hidden="true"><canvas class="skyline"></canvas><b>Production</b><span class="state building">Building</span></div>
+        <i class="label left" aria-hidden="true">Before</i><i class="label right" aria-hidden="true">After</i>
+        <div class="line"><div role="slider" tabindex="0" aria-label="Wipe between before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="58"><svg viewBox="0 0 20 16" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3 2 8l5 5M13 3l5 5-5 5"/></svg></div></div>
+      </div>
+      <dl class="sent">
+        <div><dt>Full capture</dt><dd>1920 × 900</dd></div>
+        <div class="lit"><dt>What your agent gets</dt><dd>576 × 182</dd></div>
+      </dl>
+    </section>
+
+    <section class="ask">
+      <h2>Ask in plain words.</h2>
+      <ul>
+        <li><q>Record this site while it scrolls.</q><p>The page opens in a hidden browser. No window appears, and your pointer never moves.</p></li>
+        <li><q>Find the frame where the total changes.</q><p>Mars scans frames, motion, on-screen text and sound on your Mac, then returns the exact moment.</p></li>
+        <li><q>Grab 100 frames of that animation.</q><p>One request takes a burst of up to 1,000 lossless frames.</p></li>
+        <li><q>Put the two versions side by side.</q><p>Grid, split, overlay or difference, saved as a new image.</p></li>
+        <li><q>Tell me when ten minutes are up.</q><p>Timers, alarms and reminders, set from the same conversation.</p></li>
+      </ul>
+    </section>
+
+    <section class="app">
+      <div class="words">
+        <h2>Then see it<br>where it will live.</h2>
+        <p>Every capture lands in a native Mac library. Open one on a phone, a tablet or a desktop, turn it around, or play a recording frame by frame.</p>
+      </div>
+      <img src="/app.webp" width="2560" height="1600" loading="lazy" alt="The Mars library on macOS, showing a captured web page inside a phone frame with Phone, Tablet, Desktop and Rotate controls below it.">
+    </section>
+
+    <section id="speed" class="speed">
+      <h2>Fast enough to<br>stop noticing.</h2>
+      <article>
+        <header><h3>50 screenshots at once</h3><strong>3.3×</strong></header>
+        <div class="row"><span>macOS screencapture <small>44 of 50 succeeded</small></span><em>2.51 s</em></div><div class="bar" style="--n:100%"></div>
+        <div class="row"><span>Mars <small>50 of 50 succeeded</small></span><em>0.75 s</em></div><div class="bar hot" style="--n:29.9%"></div>
+        <p>Time for 50 command line calls, including writing files. macOS saved PNG and Mars saved WebP. Mars calls can share a frame.</p>
+      </article>
+      <article>
+        <header><h3>Reading text across one 4K frame</h3><strong>36.8×</strong></header>
+        <div class="row"><span>Before the frame cache</span><em>464.72 ms</em></div><div class="bar" style="--n:100%"></div>
+        <div class="row"><span>With it</span><em>12.64 ms</em></div><div class="bar hot" style="--n:2.7%"></div>
+        <p>Median per crop with text recognition, over nine regions of the same frame. Moving to a new 4K moment gained nothing: it went from 305 to 336 ms.</p>
+      </article>
+      <p class="method">Measured on an Apple M1 with 8 GB of memory. <a href="https://github.com/duggal1/mars/blob/main/benchmarks/README.md">Read the method and the raw runs</a></p>
+    </section>
+
+    <section id="questions" class="faq">
+      <h2>Good questions.</h2>
+      <div>
+        <article><h3>What is Mars?</h3><p>A local Model Context Protocol server. It gives an AI agent tools to capture the screen, record, compare and inspect, and returns the image in the same conversation.</p></article>
+        <article><h3>Where do my captures go?</h3><p>Into a library on your computer. Anything returned to your agent, such as an image or recognized text, can be sent to its model provider.</p></article>
+        <article><h3>Who decides what an agent can see?</h3><p>You do. On a Mac, each agent gets its own permissions, and you can revoke them at any time. Agents cannot delete your media.</p></article>
+        <article><h3>Which agents work with it?</h3><p>Mars sets up Claude Code and Codex for you on a Mac. On Windows and Linux, add it to a trusted MCP client yourself.</p></article>
+        <article><h3>What runs on each platform?</h3><p>Apple silicon Macs with macOS 14 or later get the full app and nine tools. Windows and Linux x64 get screenshots, a library and viewing.</p></article>
+        <article><h3>What does it cost?</h3><p>Nothing. Mars is open source under AGPL-3.0, so you can read, change and share it.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <div class="finale">
+    <canvas class="planet" aria-hidden="true"></canvas>
+    <div class="last">
+      <h2>Give it eyes.</h2>
+      <a class="primary" href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip"><img alt="" src="/icons/apple.svg" width="23" height="23">Download for Mac</a>
       <div class="install">
         <code>curl -fsSL https://duggal1.github.io/mars/install.sh | bash</code>
-        <button type="button" data-copy>Copy</button>
-      </div>
-      <p class="hint">On a Mac, paste this in Terminal for an install with no macOS warning.</p>
-      <div class="portable">
-        <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip" aria-label="Download Windows x64 screenshot CLI">
-          <img alt="" src="/icons/windows.svg" width="14" height="14">Windows
-        </a>
-        <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz" aria-label="Download Linux x64 screenshot CLI">
-          <img alt="" src="/icons/linux.svg" width="17" height="17">Linux
-        </a>
-        <span>x64 CLI</span>
+        <button type="button" data-copy aria-label="Copy the install command">Copy</button>
       </div>
     </div>
-  </main>
+    <footer>
+      <a class="brand" href="./"><img src="../logo.svg" alt="" width="36" height="36">Mars</a>
+      <nav aria-label="Download"><h3>Download</h3><a href="https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip">macOS</a><a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip">Windows</a><a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz">Linux</a></nav>
+      <nav aria-label="Learn"><h3>Learn</h3><a href="https://github.com/duggal1/mars#quick-start">Quick start</a><a href="https://github.com/duggal1/mars#architecture">Architecture</a><a href="https://github.com/duggal1/mars/blob/main/benchmarks/README.md">Benchmarks</a></nav>
+      <nav aria-label="For agents"><h3>For agents</h3><a href="https://duggal1.github.io/mars/llms.txt">llms.txt</a><a href="https://duggal1.github.io/mars/llms-full.txt">Full docs as text</a><a href="https://github.com/duggal1/mars/blob/main/integration/tools.json">Tool schemas</a></nav>
+      <nav aria-label="Project"><h3>Project</h3><a href="https://github.com/duggal1/mars">GitHub</a><a href="https://github.com/duggal1/mars/releases">Releases</a><a href="https://github.com/duggal1/mars/blob/main/LICENSE">License</a></nav>
+    </footer>
+  </div>
 </body>
 </html>

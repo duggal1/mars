@@ -2,9 +2,9 @@ name: Landing page
 on:
   push:
     branches: [main]
-    paths: [web/**, logo.svg, .github/workflows/pages.yml]
+    paths: [web/**, logo.svg, README.md, benchmarks/README.md, .github/workflows/pages.yml]
   pull_request:
-    paths: [web/**, logo.svg, .github/workflows/pages.yml]
+    paths: [web/**, logo.svg, README.md, benchmarks/README.md, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read

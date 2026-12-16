@@ -4,28 +4,37 @@
   font-weight: 400 450;
   font-display: swap;
 }
-:root {font-family: Inter, sans-serif; color-scheme: dark; color: #fbfaf7; background: #06070d; font-synthesis: none}
+:root {font-family: Inter, sans-serif; color-scheme: dark; color: #fbfaf7; background: #050506; font-synthesis: none}
 * {box-sizing: border-box}
-body {margin: 0; min-height: max(100svh, 690px); position: relative; isolation: isolate}
-.scene, canvas {position: absolute; inset: 0; width: 100%; height: 100%}
+html {scroll-behavior: smooth}
+body {margin: 0; overflow-x: clip; font-weight: 450; letter-spacing: -.028em; -webkit-font-smoothing: antialiased}
+.hero {min-height: max(100svh, 690px); position: relative; isolation: isolate}
+.hero::after {content: ''; position: absolute; inset: auto 0 0; height: 26%; z-index: -1; pointer-events: none; background: linear-gradient(transparent, #050506)}
+.scene, .scene canvas {position: absolute; inset: 0; width: 100%; height: 100%}
 .scene {z-index: -1; overflow: hidden; background: radial-gradient(ellipse at 15% 90%, #7b3526, transparent 42%), linear-gradient(#06070d 28%,#1c2139 71%,#08080f)}
 a {cursor: pointer; color: inherit; text-decoration: none; transition: opacity .2s, transform .2s}
 a:focus-visible {outline: 2px solid #ffb388; outline-offset: 5px; border-radius: 5px}
 nav, a, .portable {display: flex; align-items: center}
-nav {width: min(86%, 1152px); margin: auto; height: clamp(80px,10svh,104px); gap: 32px; font-size: 14px; font-weight:450; letter-spacing: -.028em}
+.hero nav {width: min(86%, 1152px); margin: auto; height: clamp(80px,10svh,104px); gap: 32px; font-size: 14px; font-weight:450; letter-spacing: -.028em}
 .brand {margin-right:auto; font-size: 25px; letter-spacing: -.065em; font-weight:450; gap: 8px}
 .github {gap: 8px; height: 39px; padding: 0 17px; border-radius: 40px; background: #1c1d24; box-shadow: inset 0 2px 4px #ffffff1c, inset 0 -4px 7px #0008}
-main {text-align: center; padding: clamp(28px, 5.7svh, 92px) 22px max(130px, 19svh)}
+.hero header {text-align: center; padding: clamp(28px, 5.7svh, 92px) 22px max(130px, 19svh)}
 h1 {font-size: clamp(54px,min(6.1vw,9.55svh),96px); line-height: 1.01; font-weight:450; letter-spacing: -.067em; margin: 0}
-p {font-size: clamp(17px,1.38vw,20px); line-height: 1.47; font-weight:400; letter-spacing: -.028em; margin: clamp(20px,3svh,36px) auto 0; color:#c1c0c9; text-wrap: balance}
+.hero p {font-size: clamp(17px,1.38vw,20px); line-height: 1.47; font-weight:400; letter-spacing: -.028em; margin: clamp(20px,3svh,36px) auto 0; color:#c1c0c9; text-wrap: balance}
 .downloads {display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; margin-top: clamp(28px,4.4svh,54px)}
 .primary {background: #fffdfa; color: #161518; padding: 0 27px; height: 54px; gap: 14px; border-radius: 100px; text-align: left; font-weight:450; font-size: 16px; letter-spacing: -.035em; box-shadow: inset 0 3px 5px #fff, inset 0 -5px 9px #2b181332}
-.install {display: flex; align-items: center; gap: 12px; max-width: 100%; margin-top: 18px; padding: 5px 5px 5px 18px; border-radius: 100px; background: #15161dcc; box-shadow: inset 0 0 0 1px #ffffff1f}
-.install code {min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 13px/1.5 ui-monospace, Menlo, monospace; color: #e8e6ee}
-.install button {flex: none; min-width: 72px; height: 34px; padding: 0 14px; border: 0; border-radius: 100px; background: #2b2c36; color: inherit; font: 450 13px Inter, sans-serif; cursor: pointer}
-.install button:hover {background: #3a3b47}
+.install {
+  --lx: 50%;
+  position: relative; display: flex; align-items: center; gap: 14px; max-width: 100%; margin-top: 18px; padding: 6px 6px 6px 22px; border-radius: 100px;
+  background: linear-gradient(#ffffff1c, #ffffff0a 45%, #ffffff12), #120c1652;
+  -webkit-backdrop-filter: blur(26px) saturate(1.9); backdrop-filter: blur(26px) saturate(1.9);
+  box-shadow: inset 0 1px 0 #ffffff47, inset 0 -1px 0 #ffffff14, inset 0 0 0 .5px #ffffff24, 0 18px 50px -16px #000c;
+}
+.install code {min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 450 15px/1.5 Inter, sans-serif; letter-spacing: -.035em; color: #fbfaf7}
+.install button {flex: none; min-width: 74px; height: 38px; padding: 0 16px; border: 0; border-radius: 100px; background: #ffffff1f; box-shadow: inset 0 1px 0 #ffffff2e; color: inherit; font: 450 14px Inter, sans-serif; letter-spacing: -.03em; cursor: pointer; transition: background .16s}
+.install button:hover {background: #ffffff36}
 .install button:focus-visible {outline: 2px solid #ffb388; outline-offset: 3px}
-.hint {margin: 10px 0 0; font-size: 13px; color: #bdbbc7}
+.hero .hint {margin: 12px 0 0; font-size: 13px; color: #bdbbc7}
 .github img, .portable img {filter: invert(1)}
 .portable {margin-top: 12px; gap: 20px; font-size: 14px; font-weight:450; letter-spacing: -.025em}
 .portable span {color:#bdbbc7; font-size:12px; margin-left:-9px; font-weight:400}
@@ -35,14 +44,121 @@ p {font-size: clamp(17px,1.38vw,20px); line-height: 1.47; font-weight:400; lette
 a:active {transform: scale(.98)}
 @media (max-width:650px) {
   body {min-height:max(100svh,675px)}
-  nav {width:calc(100% - 42px);height:74px;gap:20px}
+  .hero nav {width:calc(100% - 42px);height:74px;gap:20px}
   .brand {font-size:22px;gap:6px}
   .brand img {width:31px;height:31px}
   .github {height:36px;padding:0 13px}
-  main {padding: clamp(44px,8svh,88px) 15px 230px}
+  .hero header {padding: clamp(44px,8svh,88px) 15px 230px}
   h1 {font-size:clamp(34px,10.5vw,58px);line-height:1.055;letter-spacing:-.062em}
-  p {max-width:345px;font-size:16px;line-height:1.5;padding:0 7px}
-  p br {display:none}
+  .hero p {max-width:345px;font-size:16px;line-height:1.5;padding:0 7px}
+  .hero p br {display:none}
   .primary {height:54px}
 }
 @media(prefers-reduced-motion:reduce) {a {transition:none} a:hover,a:active {transform:none!important}}
+
+/* Below the horizon */
+main, .finale {--gutter: max(21px, calc((100vw - 1240px) / 2)); --quiet: #a09ea6; --hot: #f4764a}
+h2 {margin: 0; font-size: clamp(38px, 6.4vw, 92px); line-height: 1; font-weight: 450; letter-spacing: -.062em; text-wrap: balance}
+h3 {margin: 0; font-size: 18px; line-height: 1.35; font-weight: 450; letter-spacing: -.035em}
+main p {margin: 0; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; font-weight: 400; letter-spacing: -.024em; color: var(--quiet); text-wrap: pretty}
+section {padding: clamp(84px, 13vw, 190px) var(--gutter) 0}
+section[id] {scroll-margin-top: -40px}
+
+.film {padding-inline: clamp(12px, 3vw, 44px); padding-top: clamp(20px, 4vw, 60px)}
+.reel {position: relative; overflow: hidden; border-radius: clamp(16px, 2.4vw, 34px); background: #000; box-shadow: 0 0 0 1px #ffffff14, 0 60px 140px -50px #c24a1f66}
+.reel video {display: block; width: 100%; height: auto}
+.reel button {position: absolute; right: clamp(12px, 2vw, 26px); bottom: clamp(12px, 2vw, 26px); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; background: #ffffff1a; -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 .5px #ffffff24; transition: background .16s}
+.reel button:hover {background: #ffffff30}
+[data-state=playing] .go, [data-state=paused] .stop {display: none}
+button:focus-visible, [role=slider]:focus-visible {outline: 2px solid #ffb388; outline-offset: 4px}
+
+.words {display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px clamp(24px, 5vw, 80px); align-items: end}
+.words p {padding-bottom: .5em}
+.wipe {--at: 58%; position: relative; margin-top: clamp(36px, 5vw, 72px); aspect-ratio: 1240 / 560; overflow: hidden; border-radius: clamp(16px, 2vw, 28px); background: #101012; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none}
+.shot {position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: clamp(12px, 2vw, 26px); padding-bottom: 8%; background: #101012}
+.shot.before {clip-path: inset(0 calc(100% - var(--at)) 0 0)}
+.shot b {position: relative; font-size: clamp(20px, 3vw, 42px); font-weight: 450; letter-spacing: -.05em}
+.skyline {position: absolute; inset: auto 0 0; width: 100%; height: 54%}
+.state {position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .4em; min-width: 5.6em; padding: .42em .9em .46em; border-radius: 100px; font-size: clamp(26px, 4.6vw, 64px); letter-spacing: -.05em; line-height: 1.1}
+.live {color: #68eba0; background: #0f2c1c}
+.building {color: #ffad42; background: #2e1d07}
+.label {position: absolute; top: clamp(12px, 1.8vw, 24px); font-style: normal; font-size: 14px; color: var(--quiet)}
+.left {left: clamp(14px, 2vw, 28px)} .right {right: clamp(14px, 2vw, 28px)}
+.line {position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: #fff}
+.line div {position: absolute; top: 80%; left: 50%; display: grid; place-items: center; width: 46px; height: 46px; margin: -23px; border-radius: 50%; color: #111; background: #fff; box-shadow: 0 8px 30px #000a}
+.sent {display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px 60px; margin: clamp(22px, 2.6vw, 36px) 0 0}
+.sent dt {font-size: 15px; font-weight: 400; color: var(--quiet)}
+.sent dd {margin: 4px 0 0; font-size: clamp(26px, 3.4vw, 48px); line-height: 1.1; letter-spacing: -.055em; color: #77757d}
+.sent .lit {text-align: right} .sent .lit dd {color: #68eba0}
+
+.ask ul {list-style: none; margin: clamp(34px, 5vw, 76px) 0 0; padding: 0}
+.ask li {display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 8px clamp(24px, 5vw, 80px); align-items: baseline; padding: clamp(18px, 2.2vw, 32px) 0; border-top: 1px solid #ffffff17}
+.ask q {font-size: clamp(24px, 3.3vw, 46px); line-height: 1.12; letter-spacing: -.054em; text-wrap: balance}
+
+.app > img {display: block; width: 100%; height: auto; margin-top: clamp(36px, 5vw, 72px); border-radius: clamp(10px, 1.4vw, 20px); box-shadow: 0 0 0 1px #ffffff1c, 0 80px 160px -60px #000}
+
+.speed article {margin-top: clamp(48px, 7vw, 104px)}
+.speed article header {display: flex; justify-content: space-between; align-items: end; gap: 20px}
+.speed h3 {font-size: clamp(20px, 2.3vw, 32px); letter-spacing: -.05em; line-height: 1.15; padding-bottom: .25em}
+.speed strong {font-size: clamp(54px, 9vw, 132px); line-height: .86; font-weight: 450; letter-spacing: -.07em}
+.row {display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: clamp(20px, 2.2vw, 32px) 0 10px; font-size: clamp(15px, 1.4vw, 19px)}
+.row small {display: inline-block; margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--quiet)}
+.row em {flex: none; font-style: normal; font-size: 1.15em; font-variant-numeric: tabular-nums}
+/* Bars made of square pixels, like the film */
+.bar {width: var(--n); min-width: 35px; height: 35px; background: #d5d3d8; -webkit-mask: conic-gradient(at 5px 5px, #0000 75%, #000 0) 0 0 / 7px 7px; mask: conic-gradient(at 5px 5px, #0000 75%, #000 0) 0 0 / 7px 7px}
+.bar.hot {background: var(--hot)}
+.speed article > p {max-width: 66ch; margin-top: 22px; font-size: 15px}
+.method {margin-top: clamp(36px, 4vw, 60px); font-size: 15px}
+.method a {display: inline; color: #fbfaf7; text-decoration: underline; text-decoration-color: #ffffff4d; text-underline-offset: 4px}
+
+.faq > div {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(34px, 4vw, 60px) clamp(24px, 4vw, 64px); margin-top: clamp(36px, 5vw, 72px)}
+.faq h3 {font-size: clamp(19px, 1.7vw, 23px); letter-spacing: -.045em}
+.faq p {margin-top: 10px; font-size: 16px}
+
+.finale {position: relative; isolation: isolate; margin-top: clamp(60px, 8vw, 120px); min-height: max(118svh, 900px); display: flex; flex-direction: column; justify-content: space-between}
+.planet {position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; background: radial-gradient(130% 70% at 50% 100%, #7b3526, transparent 70%)}
+.finale::before {content: ''; position: absolute; inset: 0 0 auto; height: 180px; z-index: -1; background: linear-gradient(#050506, transparent)}
+.last {display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: clamp(70px, 10svh, 130px) 21px 0; text-align: center}
+.last h2 {font-size: clamp(56px, 10.5vw, 156px); letter-spacing: -.07em; margin-bottom: clamp(26px, 3.4vw, 46px)}
+footer {display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 34px 20px; padding: 60px var(--gutter) 46px; font-size: 15px}
+footer .brand {align-self: start; margin: 0}
+footer nav {display: grid; justify-items: start; align-content: start; gap: 2px}
+footer h3 {font-size: 14px; font-weight: 400; color: #bbb5b6; margin-bottom: 6px}
+footer nav a {min-height: 32px}
+
+/* Scroll-driven, transform only. Everything is readable without it. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reel {animation: near linear both; animation-timeline: view(); animation-range: entry 0% cover 42%}
+    .app > img {animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 40%}
+    .bar {transform-origin: left; animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 24%}
+    .hero header {animation: leave linear both; animation-timeline: scroll(); animation-range: 0 90svh}
+  }
+}
+@keyframes near {from {transform: perspective(1400px) rotateX(14deg) scale(.82)}}
+@keyframes rise {from {transform: translateY(90px) scale(.93)}}
+@keyframes grow {from {clip-path: inset(0 100% 0 0)}}
+@keyframes leave {to {transform: translateY(110px)}}
+
+@media (max-width: 820px) {
+  .words, .ask li {grid-template-columns: minmax(0, 1fr)}
+  .faq > div {grid-template-columns: repeat(2, minmax(0, 1fr))}
+  .wipe {aspect-ratio: 1 / 1}
+  footer {grid-template-columns: repeat(2, minmax(0, 1fr))}
+  footer .brand {grid-column: 1 / -1}
+  footer nav a {min-height: 44px}
+}
+@media (max-width: 650px) {
+  .wide {display: none}
+  .install {padding-left: 18px; gap: 10px}
+  .install code {font-size: 14px; -webkit-mask: linear-gradient(90deg, #000 85%, #0000); mask: linear-gradient(90deg, #000 85%, #0000)}
+  .reel button {width: 44px; height: 44px}
+  .row small {display: block; margin: 2px 0 0}
+  .bar {height: 28px}
+  .app {padding-right: 0; overflow: hidden}
+  .app .words {padding-right: 21px}
+  .app > img {width: 190%; max-width: none; margin-left: -63%; border-radius: 0}
+}
+@media (max-width: 520px) {.faq > div {grid-template-columns: minmax(0, 1fr)}}
+@media (prefers-reduced-transparency: reduce) {.install, .reel button {background: #24252e; -webkit-backdrop-filter: none; backdrop-filter: none}}
+@media (prefers-reduced-motion: reduce) {html {scroll-behavior: auto}}

@@ -1,0 +1,46 @@
+# Mars
+
+> Mars is a free, open source Model Context Protocol (MCP) server that lets AI agents such as Claude Code and Codex see the screen. It takes screenshots, records windows or websites, compares captures and inspects video. Everything runs locally.
+
+- Install on an Apple silicon Mac, macOS 14 or later: `curl -fsSL https://duggal1.github.io/mars/install.sh | bash`
+- Then open Mars, go to Agents and choose Authorize & Connect. Restart the agent session once.
+- License: AGPL-3.0. Price: free.
+- Privacy: the media library stays on the computer. Images, audio and text returned to an agent can be sent to its model provider. On a Mac, every agent has its own permissions, which the user can revoke. Agents cannot delete media.
+
+## Platforms
+
+- macOS (Apple silicon, 14+): native app, CLI and nine MCP tools
+- Windows x64 and Linux x64: screenshot CLI and three MCP tools (capture, library, present)
+
+## Tools on macOS
+
+- capture: screenshot of a display, a window or a web page URL, or a burst of up to 1,000 frames. Lossless WebP. `compare_to` returns only the changed region, and no image when nothing changed.
+- record: H.264 video of a window, a display or a web page. With `url`, the page loads in a hidden browser, so nothing appears on screen. Needs Google Chrome.
+- library: list saved media, or find window and display IDs
+- rename: short, clear names for any number of files in one call
+- present: open, play, pause or seek media in the Mars player
+- inspect: timeline, exact frame, crop, text recognition or a short audio excerpt from a recording
+- compose: grid, split, overlay or difference image
+- schedule: timers, alarms and reminders
+- job: progress and cancellation for background work
+
+## Performance, measured on an Apple M1 with 8 GB
+
+- 50 concurrent screenshot commands: Mars 0.75 s with 50 of 50 succeeding, macOS screencapture 2.51 s with 44 of 50. Formats and success checks differ, and Mars calls can share a frame, so this is not a comparison with ScreenCaptureKit itself.
+- Different crops of one 4K frame with text recognition: 464.72 ms before the frame cache, 12.64 ms with it (median). A new 4K timestamp did not get faster: 305.44 ms before, 336.13 ms after.
+- Warm screenshot: about 165 ms. Cold, including app startup: 644 ms. Earlier development run.
+
+## Docs
+
+- [Full documentation in one text file](https://duggal1.github.io/mars/llms-full.txt)
+- [README and quick start](https://github.com/duggal1/mars#readme)
+- [Tool schemas, macOS](https://raw.githubusercontent.com/duggal1/mars/main/integration/tools.json)
+- [Tool schemas, Windows and Linux](https://raw.githubusercontent.com/duggal1/mars/main/integration/portable.json)
+- [Benchmark method and raw runs](https://github.com/duggal1/mars/blob/main/benchmarks/README.md)
+
+## Downloads, always the latest release
+
+- [macOS](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip)
+- [Windows](https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip)
+- [Linux](https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz)
+- [Checksums](https://github.com/duggal1/mars/releases/latest/download/SHA256SUMS)
