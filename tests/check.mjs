@@ -12,6 +12,8 @@ for(const {name,inputSchema} of schema){
 }
 assert.match(source('LICENSE'),/GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3/)
 assert.ok(source('Cargo.toml').includes('license="AGPL-3.0-only"'))
+const version=source('Cargo.toml').match(/^version="(.+)"$/m)[1]
+assert.ok(source('Info.plist').includes('<key>CFBundleShortVersionString</key><string>'+version+'</string>'),'app and CLI versions differ')
 const tool=name=>schema.find(t=>t.name===name).inputSchema.properties
 for(const name of ['capture','record'])for(const key of ['url','width','height','scale'])assert.ok(tool(name)[key],name+'.'+key)
 assert.equal(tool('record').scroll.type,'boolean')

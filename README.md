@@ -186,8 +186,8 @@ A single 50-frame burst took 4.05 s with zero drops. Video recording is memory i
 
 | Footprint | Measured |
 | --- | ---: |
-| Signed Mac executable | 833,200 bytes |
-| Full Mac app bundle | 3,958,697 bytes |
+| Signed Mac executable | 934,992 bytes |
+| Full Mac app bundle | 4,103,855 bytes |
 | Codex MCP process | 2.8 MiB |
 | Separate Mac host | 48.2 MiB |
 
