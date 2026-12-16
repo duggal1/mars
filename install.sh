@@ -31,14 +31,17 @@ if [[ -e "$bin" || -L "$bin" ]]; then
 fi
 if [[ -e "$dest" ]]; then
   ours "$dest" || { echo "$dest is not Mars. No files replaced." >&2;exit 1; }
-  # Safe upgrade: quit only the Mars window process. Running MCP sessions keep their old binary and reconnect to the new app on the next call.
-  if pgrep -f 'Mars\.app/Contents/MacOS/mars( headless)?$' >/dev/null;then
-    pkill -f 'Mars\.app/Contents/MacOS/mars( headless)?$' || true
-    for _ in $(seq 1 40);do pgrep -f 'Mars\.app/Contents/MacOS/mars( headless)?$' >/dev/null || break; sleep 0.1;done
-  fi
-  mv "$dest" "$HOME/Applications/Mars.previous-$(date +%s).app"
 fi
-ditto build/Mars.app "$dest"
+# Copy next to the destination first. Agents may call Mars during the swap, so it takes two renames and no copying.
+next="$dest.new.$$"
+ditto build/Mars.app "$next"
+if [[ -e "$dest" ]];then mv "$dest" "$HOME/Applications/Mars.previous-$(date +%s).app";fi
+mv "$next" "$dest"
+# Quit only the Mars window process. Open agent sessions pass their next call to the new app by themselves.
+if pgrep -f 'Mars\.app/Contents/MacOS/mars( headless)?$' >/dev/null;then
+  pkill -f 'Mars\.app/Contents/MacOS/mars( headless)?$' || true
+  for _ in $(seq 1 40);do pgrep -f 'Mars\.app/Contents/MacOS/mars( headless)?$' >/dev/null || break; sleep 0.1;done
+fi
 {
   printf '#!/bin/sh\n# Mars CLI launcher\napp=%q\n' "$dest"
   cat <<'LAUNCH'

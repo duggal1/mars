@@ -17,7 +17,7 @@ fn reply(msg:&V,client:&str,token:&str,tools:&V)->Option<V>{
                 Some(s @ ("2024-11-05"|"2025-03-26"|"2025-06-18"|"2025-11-25"))=>s,
                 _=>"2025-11-25"
             };
-            json!({"protocolVersion":v,"capabilities":{"tools":{"listChanged":false}},
+            json!({"protocolVersion":v,"capabilities":{"tools":{"listChanged":cfg!(target_os="macos")}},
                 "serverInfo":{"name":"mars","version":env!("CARGO_PKG_VERSION")},"instructions":INSTRUCTIONS})
         }
         "ping"=>json!({}),
@@ -59,7 +59,9 @@ pub fn listen(client:&str)->Result<()>{
     let tools:V=serde_json::from_str(TOOLS).map_err(|e|e.to_string())?;
     let client=match client{"codex"=>"codex","claude"=>"claude",_=>"mcp"};
     // Keep timers and control calls independent of a slower burst on the same connection.
-    let tools=std::sync::Arc::new(tools);
+    let mut tools=std::sync::Arc::new(tools);
+    #[cfg(target_os="macos")]
+    let mut updated=None;
     let token:std::sync::Arc<String>=std::sync::Arc::new(std::env::var("MARS_CLIENT_TOKEN").unwrap_or_default());
     let mut inflight:Vec<thread::JoinHandle<()>>=Vec::new();
     let mut input=io::stdin().lock();
@@ -67,7 +69,22 @@ pub fn listen(client:&str)->Result<()>{
         let mut line=String::new();
         if (&mut input).take(MAX).read_line(&mut line).map_err(|e|e.to_string())?==0{break}
         if line.len() as u64>=MAX{return Err("Message too large".into())}
-        let response=match serde_json::from_str::<V>(&line){
+        let message=serde_json::from_str::<V>(&line);
+        // After an update, offer the new version's tools without a restart.
+        #[cfg(target_os="macos")]
+        if message.as_ref().is_ok_and(|m|matches!(m["method"].as_str(),Some("tools/call"|"tools/list")))&&stale(){
+            let now=origin().and_then(|(p,_)|stamp(p));
+            if now.is_some()&&now!=updated{
+                if let Some(fresh)=installed("tools",b"").ok().and_then(|t|serde_json::from_slice::<V>(&t).ok()).filter(V::is_array){
+                    updated=now;
+                    if fresh!=*tools{
+                        tools=std::sync::Arc::new(fresh);
+                        emit!("{}",json!({"jsonrpc":"2.0","method":"notifications/tools/list_changed"}));
+                    }
+                }
+            }
+        }
+        let response=match message{
             Ok(msg) if msg["method"]=="tools/call"=>{
                 inflight.retain(|task|!task.is_finished());
                 if inflight.len()>=16{
@@ -75,7 +92,7 @@ pub fn listen(client:&str)->Result<()>{
                 }else{
                     let tools=tools.clone();let token=token.clone();
                     inflight.push(thread::spawn(move||{
-                        if let Some(v)=reply(&msg,client,&token,&tools){println!("{v}")}
+                        if let Some(v)=reply(&msg,client,&token,&tools){emit!("{v}")}
                     }));
                     None
                 }
@@ -83,7 +100,7 @@ pub fn listen(client:&str)->Result<()>{
             Ok(msg)=>reply(&msg,client,&token,&tools),
             Err(_)=>Some(json!({"id":null,"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"}}))
         };
-        if let Some(r)=response{println!("{r}");}
+        if let Some(r)=response{emit!("{r}");}
     }
     for task in inflight{let _=task.join();}
     Ok(())

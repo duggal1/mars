@@ -158,6 +158,8 @@ Mars returns `diff.changed`, the changed pixel count and, for changes, a top-lef
 
 **One host owns the Mac session.** Each client starts a Rust stdio process. The [protocol layer](src/protocol.rs) dispatches JSON-RPC requests, checks argument types and allows up to 16 tool calls in flight per connection. The [Mac bridge](src/macos.rs) connects to a per-user Unix socket and starts the host in the background if necessary. The native host checks the peer, evaluates the [client grant](native/Policy.inc), and routes the operation. A stable request ID lets the host recognize a retry.
 
+**Updates do not disconnect agents.** From 0.3.1, an open session notices that Mars was replaced and passes each call to the installed version with the same credential. New tools appear in clients that support tool list changes. [The update test](tests/update.py) replaces Mars underneath a live session.
+
 **Capture has a bounded memory budget.** [ScreenCaptureKit](native/Capture.inc) provides pixel buffers. Opaque displays can go directly from BGRA into lossless WebP. For window screenshots the compositor converts to sRGB and Mars restores straight alpha before encoding. Per-stream and global semaphores limit outstanding work. When capacity runs out, the stream counts dropped frames. On a static screen, fewer distinct frames may arrive before the deadline.
 
 **Web pages never reach the screen.** [The hidden browser](native/Browser.inc) is the installed Chrome, controlled over an inherited pipe with no debugging port. Frames decode in parallel and are encoded in order. Chrome exits when its pipe closes, even if Mars is force quit, and the next launch removes any leftover profile.

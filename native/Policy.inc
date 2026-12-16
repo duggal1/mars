@@ -93,7 +93,7 @@ static NSArray *requiredCaps(Str op,Dict a){
 static Dict authorize(Str client,Str token,Str op,Dict args,BOOL identityOnly){
     Str secret=secretFor(client,NO);
     if(!secret.length)return marsFail(@"MARS_CLIENT_NOT_ENROLLED",@"This client is not enrolled. Run mars setup, then authorize it in Mars, Agents.",NO,@"open_mars_agents");
-    if(!token.length||!sameSecret(token,secret))return marsFail(@"MARS_CLIENT_IDENTITY_CHANGED",@"This caller does not hold the enrolled credential for this client. Run mars setup again.",NO,@"run_mars_setup");
+    if(!token.length||!sameSecret(token,secret))return marsFail(@"MARS_CLIENT_IDENTITY_CHANGED",@"This process was not started by the agent's own Mars connection, so it has no valid credential. Reconnect mars in the agent, for example with /mcp in Claude Code. Do not start mars mcp by hand. From a shell, use the mars command instead. If reconnecting fails, run mars setup.",NO,@"reconnect_mars");
     if(identityOnly)return nil;
     NSDictionary *p=policyFor(client);
     if(!p)return marsFail(@"MARS_ACCESS_DENIED",@"This client is enrolled but not authorized. Open Mars, Agents, and choose Authorize and Connect.",NO,@"open_mars_agents");

@@ -1,6 +1,6 @@
 // The GUI is the only owner of capture access. stdio clients share it.
 use serde_json::{json,Value as V};
-use std::{fs,io::{self,Read,Write,BufRead},os::unix::{fs::{DirBuilderExt,MetadataExt},net::{UnixListener,UnixStream}},path::PathBuf,process::Command,sync::atomic::{AtomicUsize,Ordering},thread,time::Duration};
+use std::{fs,io::{self,Read,Write,BufRead},os::unix::{fs::{DirBuilderExt,MetadataExt},net::{UnixListener,UnixStream}},path::{Path,PathBuf},process::{Command,Stdio},sync::{OnceLock,atomic::{AtomicUsize,Ordering}},thread,time::Duration};
 mod setup;
 mod protocol;
 mod guard;
@@ -12,6 +12,7 @@ extern "C" {
     fn mars_call(input:*const std::ffi::c_char)->*mut std::ffi::c_char;
     fn mars_enroll(name:*const std::ffi::c_char)->*mut std::ffi::c_char;
     fn mars_headless(on:i32);
+    fn mars_retire();
     fn free(p:*mut std::ffi::c_void);
 }
 extern "C" { fn getuid()->u32; }
@@ -44,7 +45,7 @@ fn doctor()->Result<V>{
 }
 fn endpoint()->Result<PathBuf>{
     let uid=unsafe{getuid()};
-    let d=PathBuf::from(format!("/tmp/io.mars.media-{uid}"));
+    let d=std::env::var_os("MARS_IPC_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(format!("/tmp/io.mars.media-{uid}")));
     if let Err(e)=fs::DirBuilder::new().mode(0o700).create(&d){
         if e.kind()!=io::ErrorKind::AlreadyExists {return Err(e.to_string())}
     }
@@ -56,41 +57,93 @@ fn bundle()->Result<PathBuf>{
     std::env::current_exe().ok().and_then(|p|p.ancestors().nth(3).map(|p|p.to_owned()))
       .filter(|p|p.extension().and_then(|s|s.to_str())==Some("app")).ok_or("Install Mars.app first".into())
 }
+// The installed file this process came from. Installing an update replaces the file while this process keeps running.
+type Stamp=(u64,u64,i64,i64);
+static START:OnceLock<Option<(PathBuf,Stamp)>>=OnceLock::new();
+fn stamp(p:&Path)->Option<Stamp>{fs::metadata(p).ok().map(|m|(m.dev(),m.ino(),m.mtime(),m.mtime_nsec()))}
+fn origin()->Option<&'static (PathBuf,Stamp)>{
+    START.get_or_init(||{let p=std::env::current_exe().ok()?;let s=stamp(&p)?;Some((p,s))}).as_ref()
+}
+fn stale()->bool{origin().is_some_and(|(p,s)|stamp(p)!=Some(*s))}
 fn launch(background:bool)->Result<()>{
+    // Tests use a private socket, which `open` would not pass on.
+    if std::env::var_os("MARS_IPC_DIR").is_some(){
+        let exe=origin().ok_or("Install Mars.app first")?;
+        return Command::new(&exe.0).arg("headless").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_|()).map_err(|e|e.to_string())
+    }
     let mut c=Command::new("/usr/bin/open"); if background {c.args(["-g","-j"]);}
     c.arg(bundle()?); if background {c.args(["--args","headless"]);}
     if c.status().map_err(|e|e.to_string())?.success(){Ok(())}else{Err("Could not launch Mars.app".into())}
 }
+// Runs the newly installed Mars with this input. The request keeps its credential, so every access check still applies.
+fn installed(verb:&str,input:&[u8])->Result<Vec<u8>>{
+    let (exe,_)=origin().ok_or("Install Mars.app first")?;
+    let mut last=String::from("Mars is being updated. Try again in a moment.");
+    for _ in 0..60{
+        match Command::new(exe).arg(verb).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn(){
+            Ok(mut child)=>{
+                if let Some(mut pipe)=child.stdin.take(){let _=pipe.write_all(input);}
+                let out=child.wait_with_output().map_err(|e|e.to_string())?;
+                if !out.stdout.is_empty(){return Ok(out.stdout)}
+                last="The updated Mars did not answer. Reconnect mars in your agent.".into();
+            }
+            Err(e)=>last=format!("Mars is being updated: {e}")
+        }
+        thread::sleep(Duration::from_millis(250))
+    }
+    Err(last)
+}
 fn rpc(v:&V)->Result<V>{
+    if stale(){
+        let out=installed("relay",v.to_string().as_bytes())?;
+        return serde_json::from_slice(&out).map_err(|e|format!("Invalid Mars response: {e}"))
+    }
     let path=endpoint()?;
-    for attempt in 0..160{
+    let mut msg=v.to_string();
+    if msg.len() as u64>=MAX{return Err("Request too large".into())}
+    msg.push('\n');
+    let mut other=false;let mut resent=false;let mut problem=None;
+    for attempt in 0..300{
+        // An update can land while this loop waits.
+        if attempt>0&&stale(){return rpc(v)}
         if let Ok(mut stream)=UnixStream::connect(&path){
             #[cfg(target_os="macos")]
-            if unsafe{mars_peer(std::os::fd::AsRawFd::as_raw_fd(&stream))}==0{
-                return Err("Another build owns this socket. Quit Mars and open the installed copy.".into());
+            let trusted=unsafe{mars_peer(std::os::fd::AsRawFd::as_raw_fd(&stream))}!=0;
+            #[cfg(not(target_os="macos"))]
+            let trusted=true;
+            if trusted{
+                let _=stream.set_read_timeout(Some(Duration::from_secs(600)));
+                let mut reply=Vec::new();
+                let sent=stream.write_all(msg.as_bytes()).and_then(|_|(&stream).take(64<<20).read_to_end(&mut reply));
+                // No bytes back means Mars quit, usually for an update. Nothing it was doing survives, so ask the next one once.
+                if reply.is_empty()&&!resent&&sent.as_ref().map_or_else(|e|e.kind()!=io::ErrorKind::WouldBlock,|_|true){
+                    resent=true;thread::sleep(Duration::from_millis(50));continue
+                }
+                sent.map_err(|e|e.to_string())?;
+                return serde_json::from_slice(&reply).map_err(|e|format!("Invalid Mars response: {e}"))
             }
-            let _=stream.set_read_timeout(Some(Duration::from_secs(600)));
-            let mut msg=v.to_string();
-            if msg.len() as u64>=MAX{return Err("Request too large".into())}
-            msg.push('\n');
-            stream.write_all(msg.as_bytes()).map_err(|e|e.to_string())?;
-            let mut reply=Vec::new();
-            stream.take(64<<20).read_to_end(&mut reply).map_err(|e|e.to_string())?;
-            return serde_json::from_slice(&reply).map_err(|e|format!("Invalid Mars response: {e}"))
+            // A Mars that was replaced quits when it sees this connection, then the loop starts the installed one.
+            other=true;
+        }else if attempt%60==0{
+            problem=launch(true).err();
         }
-        if attempt==0 { launch(true)?; }
         thread::sleep(Duration::from_millis(50))
     }
-    Err("Mars did not start within 8 seconds".into())
+    if other{return Err("A different copy of Mars is running. Quit it, then try again.".into())}
+    Err(problem.unwrap_or("Mars did not start within 15 seconds".into()))
 }
 #[cfg(target_os="macos")]
 fn serve(mut stream: UnixStream){
     use std::ffi::{CStr,CString};
+    let pid=unsafe{mars_peer(std::os::fd::AsRawFd::as_raw_fd(&stream))};
+    if pid==0{
+        // The installed Mars is calling and this one was replaced. Make way for it.
+        if stale(){unsafe{mars_retire()}}
+        return
+    }
     let _=stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf=String::new();
     if io::BufReader::new((&stream).take(MAX)).read_line(&mut buf).is_err()||!buf.ends_with('\n'){return}
-    let pid=unsafe{mars_peer(std::os::fd::AsRawFd::as_raw_fd(&stream))};
-    if pid==0{return}
     let Ok(mut envelope)=serde_json::from_str::<V>(&buf) else{return};
     if !envelope.is_object(){return}
     envelope["session"]=json!(pid);
@@ -108,7 +161,11 @@ fn serve(mut stream: UnixStream){
 fn app()->Result<()>{
     static ACTIVE:AtomicUsize=AtomicUsize::new(0);
     let path=endpoint()?;
-    if UnixStream::connect(&path).is_ok(){return launch(false)}
+    for wait in 0..100{
+        let Ok(stream)=UnixStream::connect(&path) else{break};
+        if unsafe{mars_peer(std::os::fd::AsRawFd::as_raw_fd(&stream))}!=0||wait==99{return launch(false)}
+        drop(stream);thread::sleep(Duration::from_millis(50)) // a replaced Mars is quitting
+    }
     let _=fs::remove_file(&path);
     let listener=UnixListener::bind(&path).map_err(|e|e.to_string())?;
     thread::spawn(move ||{
@@ -137,17 +194,24 @@ fn execute()->Result<()>{
         ""=>app(),
         "open"=>launch(false),
         "mcp"=>protocol::listen(arg(1)),
-        "hook"=>{println!("{}",json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":include_str!("../integration/context.txt").trim()}}));Ok(())},
+        // One request from a session that started before this version was installed.
+        "relay"=>{
+            let mut input=String::new();
+            io::stdin().lock().take(MAX).read_to_string(&mut input).map_err(|e|e.to_string())?;
+            let request=serde_json::from_str::<V>(&input).map_err(|e|e.to_string())?;
+            emit!("{}",rpc(&request).unwrap_or_else(|e|fail("MARS_IPC_ERROR",&e,true)));Ok(())
+        },
+        "hook"=>{emit!("{}",json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":include_str!("../integration/context.txt").trim()}}));Ok(())},
         "guard"=>{
             // Fail open and stay local: a broken guard must never block the agent or start the app.
             let mut input=String::new();
-            if io::stdin().lock().take(MAX).read_to_string(&mut input).is_ok(){if let Some(reply)=guard::check(&input){println!("{reply}")}}
+            if io::stdin().lock().take(MAX).read_to_string(&mut input).is_ok(){if let Some(reply)=guard::check(&input){emit!("{reply}")}}
             Ok(())
         },
-        "doctor"=>{println!("{}",doctor()?);Ok(())},
-        "setup"|"remove"|"status"=>{println!("{}",setup::run(verb,&args[1..])?);Ok(())},
-        "help"|"--help"|"-h"=>{println!("{}",include_str!("../integration/help.txt"));Ok(())},
-        "tools"=>{println!("{}",protocol::TOOLS);Ok(())},
+        "doctor"=>{emit!("{}",doctor()?);Ok(())},
+        "setup"|"remove"|"status"=>{emit!("{}",setup::run(verb,&args[1..])?);Ok(())},
+        "help"|"--help"|"-h"=>{emit!("{}",include_str!("../integration/help.txt"));Ok(())},
+        "tools"=>{emit!("{}",protocol::TOOLS);Ok(())},
         _=>{
             let (op,params)=match verb{
                 "play"|"show"=>( "present",json!({"path":fs::canonicalize(arg(1)).map_err(|e|e.to_string())?,"action":verb})),
@@ -163,8 +227,8 @@ fn execute()->Result<()>{
             let mut out=rpc(&json!({"op":op,"args":params,"client":"terminal","token":enroll("terminal")?}))?;
             if let Some(m)=out.as_object_mut(){m.remove("_images");m.remove("_wav");}
             if let Some(err)=out["error"].as_str(){return Err(err.into())}
-            println!("{out}");Ok(())
+            emit!("{out}");Ok(())
         }
     }
 }
-fn main(){if let Err(e)=execute(){eprintln!("Mars: {e}");std::process::exit(1)}}
+fn main(){origin();if let Err(e)=execute(){eprintln!("Mars: {e}");std::process::exit(1)}}

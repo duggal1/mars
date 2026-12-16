@@ -11,6 +11,8 @@ int mars_peer(int fd){
     if(!strcmp(path,own))return pid;
     return !stat(path,&a)&&!stat(own,&b)&&a.st_dev==b.st_dev&&a.st_ino==b.st_ino?pid:0;
 }
+// An update replaced this app on disk. Quit for the new one, but never cut off a recording.
+void mars_retire(void){mainq(^{if(!recorders.count)[NSApp terminate:nil];});}
 static NSMutableDictionary *grants;
 static NSMutableArray *recentKeys;
 static dispatch_semaphore_t gate(void){

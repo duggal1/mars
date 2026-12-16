@@ -59,6 +59,7 @@ jobs:
           ./build.sh
           ./benchmarks/run.sh --check
           ./tests/install.sh
+          python3 tests/update.py build/Mars.app
       - name: Check the release signature
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
