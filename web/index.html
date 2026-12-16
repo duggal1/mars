@@ -9,6 +9,7 @@
   <link rel="icon" href="../logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./landscape.ts"></script>
+  <script type="module" src="./copy.ts"></script>
 </head>
 <body>
   <div class="scene" aria-hidden="true"><canvas></canvas></div>
@@ -25,6 +26,11 @@
         <img alt="" src="/icons/apple.svg" width="23" height="23">
         Download for Mac
       </a>
+      <div class="install">
+        <code>curl -fsSL https://duggal1.github.io/mars/install.sh | bash</code>
+        <button type="button" data-copy>Copy</button>
+      </div>
+      <p class="hint">On a Mac, paste this in Terminal for an install with no macOS warning.</p>
       <div class="portable">
         <a href="https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip" aria-label="Download Windows x64 screenshot CLI">
           <img alt="" src="/icons/windows.svg" width="14" height="14">Windows

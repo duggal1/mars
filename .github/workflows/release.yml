@@ -32,12 +32,39 @@ jobs:
         run: |
           echo '### Recorded Apple M1 · 8 GB medians' >> "$GITHUB_STEP_SUMMARY"
           python benchmarks/report.py >> "$GITHUB_STEP_SUMMARY"
+      # Pull requests build without the key. Every other build uses the same identity, so macOS
+      # keeps a user's Screen Recording permission when Mars is updated.
+      - name: Load the release signing key
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        env:
+          P12: ${{ secrets.MARS_SIGNING_P12 }}
+          PASSWORD: ${{ secrets.MARS_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/mars.keychain-db"
+          lock=$(openssl rand -hex 24)
+          security create-keychain -p "$lock" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$lock" "$keychain"
+          (umask 077; printf '%s' "$P12" | base64 -d > "$RUNNER_TEMP/mars.p12")
+          security import "$RUNNER_TEMP/mars.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/mars.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$lock" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          echo 'MARS_IDENTITY=Mars Release Signing' >> "$GITHUB_ENV"
       - name: Build and verify Apple silicon app
         if: runner.os == 'macOS'
         run: |
           brew list --versions webp >/dev/null || brew install webp
           ./build.sh
           ./benchmarks/run.sh --check
+          ./tests/install.sh
+      - name: Check the release signature
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          requirement=$(sed -n "s/^requirement='\(.*\)'$/\1/p" web/public/install.sh)
+          test -n "$requirement"
+          codesign --verify --strict --deep -R="$requirement" build/Mars.app
       - name: Record a page in a hidden browser
         if: runner.os == 'macOS'
         run: ./tests/web.sh 5 1
@@ -49,6 +76,9 @@ jobs:
           cargo build --locked --release
           python tests/portable.py "${{ matrix.binary }}"
       - run: python scripts/package.py "${{ matrix.platform }}" "${{ matrix.binary }}"
+      - name: Remove the signing key
+        if: always() && runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: security delete-keychain "$RUNNER_TEMP/mars.keychain-db" || true
       - uses: actions/upload-artifact@v4
         with:
           name: Mars-${{ matrix.platform }}

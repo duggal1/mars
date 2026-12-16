@@ -15,11 +15,17 @@ nav, a, .portable {display: flex; align-items: center}
 nav {width: min(86%, 1152px); margin: auto; height: clamp(80px,10svh,104px); gap: 32px; font-size: 14px; font-weight:450; letter-spacing: -.028em}
 .brand {margin-right:auto; font-size: 25px; letter-spacing: -.065em; font-weight:450; gap: 8px}
 .github {gap: 8px; height: 39px; padding: 0 17px; border-radius: 40px; background: #1c1d24; box-shadow: inset 0 2px 4px #ffffff1c, inset 0 -4px 7px #0008}
-main {text-align: center; padding: clamp(28px, 5.7svh, 92px) 22px max(232px, 31svh)}
+main {text-align: center; padding: clamp(28px, 5.7svh, 92px) 22px max(130px, 19svh)}
 h1 {font-size: clamp(54px,min(6.1vw,9.55svh),96px); line-height: 1.01; font-weight:450; letter-spacing: -.067em; margin: 0}
 p {font-size: clamp(17px,1.38vw,20px); line-height: 1.47; font-weight:400; letter-spacing: -.028em; margin: clamp(20px,3svh,36px) auto 0; color:#c1c0c9; text-wrap: balance}
-.downloads {display: grid; justify-items: center; margin-top: clamp(28px,4.4svh,54px)}
+.downloads {display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; margin-top: clamp(28px,4.4svh,54px)}
 .primary {background: #fffdfa; color: #161518; padding: 0 27px; height: 54px; gap: 14px; border-radius: 100px; text-align: left; font-weight:450; font-size: 16px; letter-spacing: -.035em; box-shadow: inset 0 3px 5px #fff, inset 0 -5px 9px #2b181332}
+.install {display: flex; align-items: center; gap: 12px; max-width: 100%; margin-top: 18px; padding: 5px 5px 5px 18px; border-radius: 100px; background: #15161dcc; box-shadow: inset 0 0 0 1px #ffffff1f}
+.install code {min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 13px/1.5 ui-monospace, Menlo, monospace; color: #e8e6ee}
+.install button {flex: none; min-width: 72px; height: 34px; padding: 0 14px; border: 0; border-radius: 100px; background: #2b2c36; color: inherit; font: 450 13px Inter, sans-serif; cursor: pointer}
+.install button:hover {background: #3a3b47}
+.install button:focus-visible {outline: 2px solid #ffb388; outline-offset: 3px}
+.hint {margin: 10px 0 0; font-size: 13px; color: #bdbbc7}
 .github img, .portable img {filter: invert(1)}
 .portable {margin-top: 12px; gap: 20px; font-size: 14px; font-weight:450; letter-spacing: -.025em}
 .portable span {color:#bdbbc7; font-size:12px; margin-left:-9px; font-weight:400}
