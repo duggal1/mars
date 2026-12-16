@@ -1,4 +1,4 @@
-function Viewer({asset,back,jobs,hidden,dialog,items}){
+function Viewer({asset,back,jobs,hidden,dialog,remove,items}){
  const [speed,speedTo]=state(1)
  const at=items.findIndex(m=>m.id===asset.id)
  function adjacent(delta){if(at>=0&&items[at+delta])run('present',{id:items[at+delta].id})}
@@ -32,6 +32,7 @@ function Viewer({asset,back,jobs,hidden,dialog,items}){
   const onKey=e=>{
    if(hidden||e.target.closest('button,input,[role=slider]'))return
    if(e.key==='Escape')back()
+   if(['Backspace','Delete'].includes(e.key))remove([asset])
    if(e.key==='1'&&image)Z(1)
    if(e.key===' '&&!image){e.preventDefault();act(currentClock.current.playing?'pause':'play')}
    if(image&&['ArrowLeft','ArrowRight'].includes(e.key))adjacent(e.key==='ArrowLeft'?-1:1)
@@ -44,7 +45,7 @@ function Viewer({asset,back,jobs,hidden,dialog,items}){
  return h('div',{className:'viewer'},
  h('div',{className:'row tools'},ib('Return to library','prev',back),h(MediaName,{text:asset.name}),h('span',{className:'grow'}),
  at>0&&ib('Previous file','prev',()=>adjacent(-1)),at>=0&&at+1<items.length&&ib('Next file','next',()=>adjacent(1)),
- ib('Copy file','copy',()=>run('copy',{id:asset.id},()=>notify('File copied'))),ib('Reveal file','folder',()=>run('library',{action:'reveal',id:asset.id}))),
+ ib('Copy file','copy',()=>run('copy',{id:asset.id},()=>notify('File copied'))),ib('Reveal file','folder',()=>run('library',{action:'reveal',id:asset.id})),ib('Delete file','trash',()=>remove([asset]))),
  h('div',{className:'stageWrap'},
  h('div',{ref:holder,className:'stage '+(zoom?'zoomed':'')},image?h('img',{src:'mars-file://original/'+asset.id,alt:asset.name,draggable:false,
   onLoad:e=>{e.target.dataset.width=e.target.naturalWidth;if(zoom)e.target.style.width=e.target.naturalWidth*zoom/window.devicePixelRatio+'px'},

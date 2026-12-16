@@ -163,6 +163,20 @@ static void installClients(Dict a,Reply done){
         });
         return;
     }
+    // Only this window can delete. Agents go through route(), which has no such operation.
+    if([op isEqual:@"delete"]){
+        NSArray *ids=arr(a[@"ids"]);
+        dispatch_async(work,^{
+            Dict result=deleteMedia(ids);
+            mainq(^{
+                if(selected&&[result[@"deleted"]containsObject:selected]){
+                    [player pause];resetSeeks();[player replaceCurrentItemWithPlayerItem:nil];selected=nil;layer.hidden=YES;
+                }
+                emitUI(@{@"deleted":result[@"deleted"],@"refresh":@YES});done(result);
+            });
+        });
+        return;
+    }
     if([op isEqual:@"copy"]||[op isEqual:@"drag"]){
         Dict item=media(a[@"id"]);if(!item){done(marsError(@"Cannot find this file."));return;}
         NSURL *url=file(item[@"path"]);
@@ -215,6 +229,7 @@ static void installClients(Dict a,Reply done){
         if(event.window==win && (event.modifierFlags&NSEventModifierFlagCommand)){
             Dict shortcuts=@{@"c":@"copy:",@"v":@"paste:",@"x":@"cut:",@"a":@"selectAll:",@"z":@"undo:"};
             Str sel=shortcuts[event.charactersIgnoringModifiers.lowercaseString?:@""];
+            if([sel isEqual:@"selectAll:"])emitUI(@{@"selectAll":@YES});
             if(sel&&[NSApp sendAction:NSSelectorFromString(sel) to:nil from:web])return nil;
         }
         return event;

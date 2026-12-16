@@ -53,6 +53,31 @@ static Dict media(id key){
     Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
     return m&&allowedFile(m[@"path"])?m:nil;
 }
+// Files go to the Trash, never straight off the disk. A row whose file is already gone is just dropped.
+static Str trashMedia(Dict m,NSURL **where){
+    Str path=m[@"path"];NSError *e=nil;
+    if([fm() attributesOfItemAtPath:path error:nil]){
+        if(!allowedFile(path))return @"This file is outside Movies/Mars.";
+        if(![fm() trashItemAtURL:file(path) resultingItemURL:where error:&e])return e.localizedDescription?:@"Could not move the file to the Trash.";
+    }
+    sqlite3_stmt *s=NULL;
+    if(sqlite3_prepare_v2(db,"DELETE FROM media WHERE id=?",-1,&s,NULL)!=SQLITE_OK)return @"Cannot access the Mars index.";
+    sqlite3_bind_text(s,1,[m[@"id"]UTF8String],-1,SQLITE_TRANSIENT);
+    int rc=sqlite3_step(s);sqlite3_finalize(s);
+    if(rc!=SQLITE_DONE)return @"Could not update the Mars index.";
+    if(cache)for(Str name in @[m[@"id"],[m[@"id"]stringByAppendingString:@".jpg"]])[fm() removeItemAtPath:join(cache,name) error:nil];
+    return nil;
+}
+static Dict deleteMedia(NSArray *ids){
+    NSMutableArray *deleted=[NSMutableArray array];Str problem=nil;int failed=0;
+    for(id key in ids){@autoreleasepool{
+        if(!str(key).length)continue;
+        Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
+        Str issue=m?trashMedia(m,NULL):nil;
+        if(issue){failed++;problem=issue;}else [deleted addObject:key];
+    }}
+    return @{@"deleted":deleted,@"failed":@(failed),@"problem":problem?:@""};
+}
 static Dict importURL(NSURL *u){
     if(!u.isFileURL||![[[fm() attributesOfItemAtPath:u.path error:nil]fileType]isEqual:NSFileTypeRegular])return marsError(@"Choose a local media file.");
     UTType *t=[UTType typeWithFilenameExtension:u.pathExtension];
