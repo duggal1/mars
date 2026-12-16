@@ -218,7 +218,7 @@ The size figures are from the optimized signed build. The memory figures are ear
 - **Web capture** — `./tests/web.sh` records a local page at 2880 × 1800 in a hidden browser. It needs Chrome and fails below 45 fps.
 - **Windows and Linux** — `cargo test --locked --release` then `cargo build --locked --release`.
 - **Documentation** — `python3 scripts/readme.py` regenerates the illustrations and copies the original logo unchanged.
-- **Website** — `cd web && npm ci && npm run dev`. The production build is static HTML, CSS, fonts and SVGs.
+- **Website** — `cd web && npm ci && npm run dev`. The production build is static. It also writes `llms-full.txt`, a plain-text copy of this README and the benchmark notes for agents.
 
 [Build workflow](.github/workflows/release.yml) · [Third-party notices](NOTICE.md)
 

@@ -5,8 +5,16 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
-    "types": ["vite/client"],
-    "lib": ["ES2022", "DOM"]
+    "types": [
+      "vite/client"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["landscape.ts"]
+  "include": [
+    "*.ts"
+  ]
 }

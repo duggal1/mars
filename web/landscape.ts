@@ -1,31 +1,7 @@
 /// <reference types="vite/client" />
 import terrain from './terrain.glsl?raw'
 import air from './air.glsl?raw'
-
-const vertex = `#version 300 es
-void main() {
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(p * 2. - 1., 0., 1.);
-}`
-
-function program(gl: WebGL2RenderingContext, fragment: string) {
-  const result = gl.createProgram()
-  if (!result) throw new Error('No shader program')
-  for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-    const shader = gl.createShader(kind)
-    if (!shader) throw new Error('No shader')
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      throw new Error(gl.getShaderInfoLog(shader) ?? 'Shader compilation failed')
-    }
-    gl.attachShader(result, shader)
-    gl.deleteShader(shader)
-  }
-  gl.linkProgram(result)
-  if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error('Shader link failed')
-  return result
-}
+import {program} from './gl'
 
 function landscape(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const scene = program(gl, terrain)
@@ -41,6 +17,7 @@ function landscape(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let request = 0
   let last = 0
+  let seen = true
   function paint(now: number) {
     gl.useProgram(wind)
     gl.uniform1f(clock, now / 1000)
@@ -55,7 +32,7 @@ function landscape(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   }
   function update() {
     cancelAnimationFrame(request)
-    if (!document.hidden && !reduced.matches) request = requestAnimationFrame(tick)
+    if (seen && !document.hidden && !reduced.matches) request = requestAnimationFrame(tick)
     else paint(last)
   }
   function resize() {
@@ -80,11 +57,12 @@ function landscape(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     paint(last)
   }
   new ResizeObserver(resize).observe(canvas)
+  new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; update() }).observe(canvas)
   document.addEventListener('visibilitychange', update)
   reduced.addEventListener('change', update)
   update()
 }
 
-const canvas = document.querySelector('canvas')
+const canvas = document.querySelector<HTMLCanvasElement>('.scene canvas')
 const gl = canvas?.getContext('webgl2', {alpha: false, antialias: false, powerPreference: 'low-power'})
 if (canvas && gl) landscape(canvas, gl)
