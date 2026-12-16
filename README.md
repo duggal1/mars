@@ -202,3 +202,11 @@ The size figures are from the optimized signed build. The memory figures are ear
 - **Website** — `cd web && npm ci && npm run dev`. The production build is static HTML, CSS, fonts and SVGs.
 
 [Build workflow](.github/workflows/release.yml) · [Third-party notices](NOTICE.md)
+
+## License
+
+Mars is open source under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Copyright (C) 2026 harshit duggal.
+
+You can use, study, change and share it, including commercially. If you distribute Mars or a modified version, you must provide the complete source under the same license. The same applies if you let people use a modified version over a network. It comes with no warranty.
+
+[Third-party components](NOTICE.md) keep their own licenses.

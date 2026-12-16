@@ -1,4 +1,8 @@
-# Third-party notices
+# Notices
+
+Mars is Copyright (C) 2026 harshit duggal and licensed under the GNU Affero General Public License, version 3 only. See [LICENSE](https://github.com/duggal1/mars/blob/main/LICENSE). The components below keep their own licenses.
+
+## Third-party notices
 
 - React, React DOM Client and Scheduler. The local runtime contains the production modules of React 19.2.8 and the associated bundler helpers extracted from the installed trame-client React distribution. The application code from that distribution is excluded. MIT terms are included in ui/vendor/react-license.txt.
 - Inter Regular. See ui/vendor/inter-license.txt for the SIL Open Font License.

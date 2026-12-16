@@ -10,6 +10,8 @@ for(const {name,inputSchema} of schema){
  assert.equal(inputSchema.additionalProperties,false)
  assert.equal(inputSchema.type,'object')
 }
+assert.match(source('LICENSE'),/GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3/)
+assert.ok(source('Cargo.toml').includes('license="AGPL-3.0-only"'))
 const tool=name=>schema.find(t=>t.name===name).inputSchema.properties
 for(const name of ['capture','record'])for(const key of ['url','width','height','scale'])assert.ok(tool(name)[key],name+'.'+key)
 assert.equal(tool('record').scroll.type,'boolean')
