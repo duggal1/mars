@@ -131,6 +131,10 @@ The flag enables capture for that server process. Remove the server entry and st
 
 The first three tools are available on every platform. [Mac schemas](integration/tools.json) · [Portable schemas](integration/portable.json)
 
+### Clean up the library
+
+Tick the box above a thumbnail, or use **Select All** (⌘A) to pick everything that matches the current filter and search. Shift-click ticks a range. **Delete**, or the Delete key, moves the files to the macOS Trash after you confirm, so you can still restore them in Finder. Agents cannot delete media.
+
 ### What changed on screen?
 
 In **Library**, select two images in before/after order and choose **Compare**. Drag the divider or use the arrow keys. Home and End reveal either original. **Focus change** frames the changed pixels. **Difference** isolates the visual changes. **Save diff** writes a separate image to the library.

@@ -1,3 +1,4 @@
+const kinds={Images:'image',Video:'video',Audio:'audio'}
 const panes={Library:'All local media',Agents:'Codex and Claude Code'}
 function App(){
  const [view,setView]=state('Agents'),[items,setItems]=state([]),[batch,setBatch]=state(null),[query,search]=state(''),[selected,select]=state(null)
@@ -12,6 +13,10 @@ function App(){
  effect(()=>{
   const handle=({detail:m})=>{
    if(m.refresh)refresh(n=>n+1)
+   if(m.deleted){
+    const gone=new Set(m.deleted),keep=list=>list.filter(x=>!gone.has(x.id))
+    setItems(keep);setBatch(old=>old&&keep(old));select(old=>old&&gone.has(old.id)?null:old)
+   }
    if(m.error)notify(m.error,true)
    if(m.notice)notify(m.notice)
    if(m.comparison){first.current=false;select(null);setBatch(null);setView('Library');open(false);compare(m.comparison)}
@@ -30,11 +35,27 @@ function App(){
  effect(()=>{
   if(view!=='Library'||batch||!bridge)return
   let valid=true
-  const t=setTimeout(()=>run('library',{query,kind:({Images:'image',Video:'video',Audio:'audio'})[filter]||'',limit},d=>{if(valid)setItems(d.items)}),query?160:0)
+  const t=setTimeout(()=>run('library',{query,kind:kinds[filter]||'',limit},d=>{if(valid)setItems(d.items)}),query?160:0)
   return ()=>{valid=false;clearTimeout(t)}
  },[query,filter,limit,version,view,batch])
  effect(()=>{if(notice&&!paused&&!notice.error){const t=setTimeout(()=>setNotice(null),5000);return ()=>clearTimeout(t)}},[notice,paused])
  const importFiles=()=>dialog({heading:'Import media',text:'Choose files in the macOS picker. Mars copies them into Movies/Mars and keeps the originals intact.',action:'Choose Files',fn:()=>run('import')})
+ const remove=list=>dialog({heading:list.length===1?'Delete this file?':'Delete '+list.length+' files?',
+  text:(list.length===1?list[0].name+' moves':'They move')+' to the Trash and out of the Mars library. You can put files back from the Trash in Finder.',
+  action:'Move to Trash',fn:()=>run('delete',{ids:list.map(m=>m.id)},d=>{
+   if(d.failed)notify(d.failed+(d.failed===1?' file was':' files were')+' not deleted. '+d.problem,true)
+   else notify(d.deleted.length===1?'Moved to the Trash':'Moved '+d.deleted.length+' files to the Trash')
+  })})
+ // Select All means everything that matches, including files the grid has not loaded yet.
+ async function everything(){
+  if(batch)return visible
+  const all=[]
+  for(;;){
+   const {items:page}=await call('library',{query,kind:kinds[filter]||'',limit:1000,offset:all.length})
+   all.push(...page)
+   if(page.length<1000)return all
+  }
+ }
  const toggle=()=>open(!drawer)
  const windowAction=cmd=>()=>post('window',{cmd})
  const visible=batch?batch.filter(x=>x.name.toLowerCase().includes(query.toLowerCase())):items
@@ -60,9 +81,9 @@ function App(){
   view==='Library'&&!!visible.length&&!selected&&!pair&&btn('Import Media',importFiles,'add'),
   ib('Fullscreen','max',windowAction('max'))),
  !bridge&&h('div',{className:'offline'},'Preview only. Open Mars.app for local access.'),
- selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,hidden:blocked}):
+ selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,remove,hidden:blocked}):
  view==='Library'?h(F,null,!pair&&h('div',{className:'filters'},batch?btn('All Media',()=>setBatch(null),'prev'):h(Segments,{items:['All','Images','Video','Audio'],value:filter,change:v=>{search('');filterBy(v);size(60)}})),
- h(Gallery,{pair,compare,blocked,key:filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
+ h(Gallery,{pair,compare,blocked,remove,everything,key:batch?'batch':filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
  h(Scroll,{key:view},views[view]())),
  modal&&h(Modal,{heading:modal.heading,close:()=>dialog(null)},h('p',null,modal.text),h('div',{className:'row end'},btn('Cancel',()=>dialog(null)),btn(modal.action,()=>{dialog(null);modal.fn()},null,'btn-lit'))),
  h('div',{role:'status',className:'notices'},notice&&h('div',{className:'toast glass glass-dense',onMouseEnter:()=>pause(true),onMouseLeave:()=>pause(false),onFocus:()=>pause(true),onBlur:()=>pause(false)},

@@ -53,6 +53,39 @@ int main(int argc,const char **argv){
             dispatch_semaphore_signal(finished);
         });
         assert(!dispatch_semaphore_wait(finished,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC)));
+        // Delete: a real file goes to the Trash, a missing file only loses its row, and nothing outside the library is touched.
+        Dict junk=saveImage(a,@"junk.webp"),lost=saveImage(a,@"lost.webp");
+        NSURL *where=nil;
+        assert(!trashMedia(junk,&where) && where && ![fm() fileExistsAtPath:junk[@"path"]]);
+        assert([fm() removeItemAtURL:where error:nil]);
+        assert([fm() removeItemAtPath:lost[@"path"] error:nil]);
+        Str outside=join(NSTemporaryDirectory(),[uuid() stringByAppendingString:@".webp"]);
+        assert([@"keep" writeToFile:outside atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        Str insert=[NSString stringWithFormat:@"INSERT INTO media VALUES('outside','outside.webp','%@','image',1,4)",outside];
+        assert(!sqlite3_exec(db,insert.UTF8String,NULL,NULL,NULL));
+        Dict gone=deleteMedia(@[lost[@"id"],@"outside",@7]);
+        assert([gone[@"deleted"]isEqual:@[lost[@"id"]]] && [gone[@"failed"]isEqual:@1]);
+        assert([fm() removeItemAtPath:outside error:nil]);
+        assert(queryMedia(@{}).count==3 && media(first[@"id"]) && media(second[@"id"]));
+        // Names stay plain, take a number when used, and old coded names are cleaned up.
+        assert([first[@"name"]isEqual:@"before.webp"] && [[first[@"path"]lastPathComponent]isEqual:@"before.webp"]);
+        Dict twin=saveImage(a,@"before.webp");
+        assert([twin[@"name"]isEqual:@"before 2.webp"] && media(twin[@"id"]));
+        Str one=outputPath(@"Same.mp4"),next=outputPath(@"same.mp4");
+        assert([one.lastPathComponent isEqual:@"Same.mp4"] && [next.lastPathComponent isEqual:@"same 2.mp4"]);
+        assert([outputPath(@".hidden.mp4").lastPathComponent isEqual:@"hidden.mp4"]);
+        Str day=[first[@"path"]stringByDeletingLastPathComponent];
+        for(NSArray *r in @[@[@"old1",@"5c094c37-1-Clip.mp4",@"Clip.mp4"],@[@"old2",@"8e43a39c-3-Clip.mp4",@"Clip.mp4"],@[@"mine",@"5c094c37-1-kept.mp4",@"5c094c37-1-kept.mp4"]]){
+            Str p=join(day,r[1]);assert([r[0] writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+            Str row=[NSString stringWithFormat:@"INSERT INTO media VALUES('%@','%@','%@','video',%d,4)",r[0],r[2],p,[r[0]isEqual:@"old2"]?2:1];
+            assert(!sqlite3_exec(db,row.UTF8String,NULL,NULL,NULL));
+        }
+        tidyNames();tidyNames();
+        for(NSArray *r in @[@[@"old1",@"Clip.mp4"],@[@"old2",@"Clip 2.mp4"],@[@"mine",@"5c094c37-1-kept.mp4"]]){
+            Dict m=media(r[0]);
+            assert([m[@"name"]isEqual:r[1]] && [[m[@"path"]lastPathComponent]isEqual:r[1]]);
+            assert([[NSString stringWithContentsOfFile:m[@"path"] encoding:NSUTF8StringEncoding error:nil]isEqual:r[0]]);
+        }
         NSArray *version=fileVersion(first[@"path"]);
         remember(evidenceCache(),version,changed,512);
         assert([evidenceCache() objectForKey:version]);

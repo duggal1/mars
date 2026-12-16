@@ -34,6 +34,9 @@ const rt={window:{},setTimeout,clearTimeout,queueMicrotask}
 vm.runInNewContext(source('ui/vendor/react.js'),rt)
 assert.equal(typeof rt.window.ReactDOM.createRoot,'function')
 assert.equal(rt.window.React.version,rt.window.ReactDOM.version)
+// Deleting belongs to the person at the window. No agent tool may reach it.
+assert.ok(source('native/Host.inc').includes('op isEqual:@"delete"'))
+assert.ok(!impl.includes('@"delete"')&&!source('integration/tools.json').includes('delete'))
 console.log('Tool names, schemas, dot engine and React runtime passed.')
 
 const comparison={h:(_tag,props)=>props,icon:()=>null}

@@ -10,17 +10,42 @@ static void libraryInit(void){
         sqlite3_exec(db,"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, name TEXT, path TEXT, kind TEXT, created REAL, bytes INTEGER); CREATE INDEX IF NOT EXISTS recent ON media(created DESC);",NULL,NULL,NULL);
     }
 }
+// Files keep plain names. A taken name gets a number, as in Finder. Paths handed out but not yet
+// written are reserved, so parallel frames never pick the same one.
+static NSMutableSet *reservedPaths(void){
+    static NSMutableSet *s;static dispatch_once_t once;dispatch_once(&once,^{s=[NSMutableSet set];});return s;
+}
+static Str freePath(Str dir,Str name){
+    while([name hasPrefix:@"."])name=[name substringFromIndex:1];
+    if(!name.length)name=@"Untitled";
+    Str base=name.stringByDeletingPathExtension,ext=name.pathExtension;
+    @synchronized(reservedPaths()){
+        for(int n=1;;n++){
+            Str next=n==1?name:[NSString stringWithFormat:ext.length?@"%@ %d.%@":@"%@ %d",base,n,ext];
+            Str path=join(dir,next);
+            if([reservedPaths() containsObject:path.lowercaseString]||[fm() attributesOfItemAtPath:path error:nil])continue;
+            [reservedPaths() addObject:path.lowercaseString];return path;
+        }
+    }
+}
+static void releasePath(Str path){@synchronized(reservedPaths()){[reservedPaths() removeObject:path.lowercaseString];}}
+static Str clockName(void){
+    NSDateFormatter *fmt=[NSDateFormatter new];fmt.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    fmt.dateFormat=@"HH.mm.ss";return [fmt stringFromDate:NSDate.date];
+}
 static Str outputPath(Str name){
     NSDateFormatter *fmt=[NSDateFormatter new];fmt.dateFormat=@"yyyy-MM-dd";
     Str dir=join(root,[fmt stringFromDate:NSDate.date]);mkdirs(dir);
-    return join(dir,[NSString stringWithFormat:@"%@-%@",[uuid() substringToIndex:10],name.lastPathComponent]);
+    return freePath(dir,name.lastPathComponent);
 }
 static BOOL allowedFile(Str p){
     Str real=p.stringByResolvingSymlinksInPath;
     return [real hasPrefix:[root.stringByResolvingSymlinksInPath stringByAppendingString:@"/"]]&&
       [[[fm() attributesOfItemAtPath:real error:nil]fileType]isEqual:NSFileTypeRegular];
 }
-static Dict storeFile(Str path,Str name,Str kind){
+static Dict storeFile(Str path,Str kind){
+    releasePath(path);
+    Str name=path.lastPathComponent;
     if(!allowedFile(path))return marsError(@"Output is missing. Check the Movies folder and disk space.");
     Str key=uuid();double time=NSDate.date.timeIntervalSince1970;
     unsigned long long bytes=[[fm() attributesOfItemAtPath:path error:nil]fileSize];
@@ -53,6 +78,59 @@ static Dict media(id key){
     Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
     return m&&allowedFile(m[@"path"])?m:nil;
 }
+// Files go to the Trash, never straight off the disk. A row whose file is already gone is just dropped.
+static Str trashMedia(Dict m,NSURL **where){
+    Str path=m[@"path"];NSError *e=nil;
+    if([fm() attributesOfItemAtPath:path error:nil]){
+        if(!allowedFile(path))return @"This file is outside Movies/Mars.";
+        if(![fm() trashItemAtURL:file(path) resultingItemURL:where error:&e])return e.localizedDescription?:@"Could not move the file to the Trash.";
+    }
+    sqlite3_stmt *s=NULL;
+    if(sqlite3_prepare_v2(db,"DELETE FROM media WHERE id=?",-1,&s,NULL)!=SQLITE_OK)return @"Cannot access the Mars index.";
+    sqlite3_bind_text(s,1,[m[@"id"]UTF8String],-1,SQLITE_TRANSIENT);
+    int rc=sqlite3_step(s);sqlite3_finalize(s);
+    if(rc!=SQLITE_DONE)return @"Could not update the Mars index.";
+    if(cache)for(Str name in @[m[@"id"],[m[@"id"]stringByAppendingString:@".jpg"]])[fm() removeItemAtPath:join(cache,name) error:nil];
+    return nil;
+}
+static Dict deleteMedia(NSArray *ids){
+    NSMutableArray *deleted=[NSMutableArray array];Str problem=nil;int failed=0;
+    for(id key in ids){@autoreleasepool{
+        if(!str(key).length)continue;
+        Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
+        Str issue=m?trashMedia(m,NULL):nil;
+        if(issue){failed++;problem=issue;}else [deleted addObject:key];
+    }}
+    return @{@"deleted":deleted,@"failed":@(failed),@"problem":problem?:@""};
+}
+// Mars 0.2.1 and older saved "5c094c37-1-Clip.mp4". Give those files their real names once.
+// Only a file whose prefix and name both match its own row is touched.
+static void tidyNames(void){
+    sqlite3_stmt *s=NULL;NSMutableArray *old=[NSMutableArray array];
+    if(sqlite3_prepare_v2(db,"SELECT id,name,path FROM media ORDER BY created",-1,&s,NULL)!=SQLITE_OK)return;
+    while(sqlite3_step(s)==SQLITE_ROW){
+        const char *key=(const char *)sqlite3_column_text(s,0),*name=(const char *)sqlite3_column_text(s,1),*path=(const char *)sqlite3_column_text(s,2);
+        if(!key||!name||!path)continue;
+        Str leaf=@(path).lastPathComponent;
+        if([leaf rangeOfString:@"^[0-9a-f]{8}-[0-9a-f]-" options:NSRegularExpressionSearch].length!=11)continue;
+        if([[leaf substringFromIndex:11]isEqual:@(name)])[old addObject:@[@(key),@(path),@(name)]];
+    }
+    sqlite3_finalize(s);
+    for(NSArray *row in old){
+        Str from=row[1];if(!allowedFile(from))continue;
+        Str to=freePath(from.stringByDeletingLastPathComponent,row[2]);
+        if([fm() moveItemAtPath:from toPath:to error:nil]){
+            int rc=SQLITE_ERROR;
+            if(sqlite3_prepare_v2(db,"UPDATE media SET name=?,path=? WHERE id=?",-1,&s,NULL)==SQLITE_OK){
+                int i=1;for(Str v in @[to.lastPathComponent,to,row[0]])sqlite3_bind_text(s,i++,v.UTF8String,-1,SQLITE_TRANSIENT);
+                rc=sqlite3_step(s);
+            }
+            sqlite3_finalize(s);
+            if(rc!=SQLITE_DONE)[fm() moveItemAtPath:to toPath:from error:nil];
+        }
+        releasePath(to);
+    }
+}
 static Dict importURL(NSURL *u){
     if(!u.isFileURL||![[[fm() attributesOfItemAtPath:u.path error:nil]fileType]isEqual:NSFileTypeRegular])return marsError(@"Choose a local media file.");
     UTType *t=[UTType typeWithFilenameExtension:u.pathExtension];
@@ -61,7 +139,7 @@ static Dict importURL(NSURL *u){
     Str dest=outputPath(u.lastPathComponent);
     NSError *e=nil;
     if(![fm() copyItemAtURL:u toURL:file(dest) error:&e])return marsError(e.localizedDescription);
-    return storeFile(dest,u.lastPathComponent,kind);
+    return storeFile(dest,kind);
 }
 #include "FrameCache.inc"
 static CGImageRef readStill(Str p,int maxSide,size_t maxPixels){
@@ -134,7 +212,7 @@ static Dict saveWebP(WebPPicture *pic,Str name){
     NSData *d=[NSData dataWithBytesNoCopy:wr.mem length:wr.size freeWhenDone:NO];
     BOOL wrote=[d writeToFile:path atomically:YES];WebPMemoryWriterClear(&wr);
     if(!wrote)return marsError(@"Could not save WebP. Check free space.");
-    NSMutableDictionary *r=[storeFile(path,name,@"image")mutableCopy];r[@"width"]=@(w);r[@"height"]=@(h);return r;
+    NSMutableDictionary *r=[storeFile(path,@"image")mutableCopy];r[@"width"]=@(w);r[@"height"]=@(h);return r;
 }
 static Dict saveCanvas(CGContextRef c,Str name){
     if(!c)return marsError(@"Image is too large. Use fewer images or a smaller crop.");
@@ -215,5 +293,5 @@ static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
         NSData *data=jpeg(image,1800);CGImageRelease(image);
         return @{@"_images":data?@[[data base64EncodedStringWithOptions:0]]:@[]};
     }
-    return saveCanvas(c,[mode stringByAppendingString:@".webp"]);
+    return saveCanvas(c,[mode.capitalizedString stringByAppendingString:@".webp"]);
 }

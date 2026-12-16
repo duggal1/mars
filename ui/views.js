@@ -97,34 +97,71 @@ function Timers(){
  rows.map(r=>h('div',{key:r.id,className:'card row'},h('span',{className:'grow'},r.label,h('small',null,when(r.due))),h('code',null,formatTime(Math.max(0,Math.ceil(r.due-now/1000)))),btn('+5 min',()=>run('schedule',{...r,action:'snooze',seconds:300},refresh)),ib('Cancel timer','close',()=>run('schedule',{action:'cancel',id:r.id},refresh)))),
  ask&&h(Modal,{heading:kind==='Reminder'?'Allow Reminders':'Allow notifications',close:()=>open(false)},h('p',null,kind==='Reminder'?'macOS may ask for Reminders access to add this item to your default list.':'macOS may ask for permission to deliver the alert.'),h('div',{className:'row end'},btn('Cancel',()=>open(false)),btn('Set '+kind,save,null,'btn-lit'))))
 }
-function Card({item:m,choose,marked,view}){
+function Card({item:m,choose,marked,view,remove}){
  const origin=ref(null)
  return h('article',{className:'asset'+(marked?' marked':'')},
+ h('div',{className:'assetHead'},
+  h('button',{className:'mark',role:'checkbox','aria-checked':marked,'aria-label':'Select '+m.name,onClick:choose},h('span',{className:'box'},marked&&icon('check'))),
+  h(MediaName,{text:m.name}),h('button',{className:'discard','aria-label':'Delete '+m.name,onClick:remove},icon('trash'))),
  h('button',{className:'picture','aria-label':'Open '+m.name,
   onPointerDown:e=>{origin.current=[e.clientX,e.clientY]},
   onPointerMove:e=>{const p=origin.current;if(p&&e.buttons===1&&Math.hypot(e.clientX-p[0],e.clientY-p[1])>7){
     origin.current=null;post('drag',{id:m.id})}},
   onClick:e=>{if(e.detail===0||origin.current)view()}},
  m.kind==='audio'?h(Matrix,{kind:'Mars',size:6}):h('img',{draggable:false,loading:'lazy',src:'mars-file://thumb/'+m.id,alt:'',onError:e=>{e.target.hidden=true;e.target.nextElementSibling.hidden=false}}),
- h('span',{hidden:true},'Preview unavailable'),m.kind==='video'&&h('span',{className:'playBadge'},icon('play'))),
- h('div',{className:'assetInfo'},h(MediaName,{text:m.name}),h('small',null,when(m.created)+' · '+(m.bytes/1e6).toFixed(2)+' MB')),
- h('button',{className:'box mark',role:'checkbox','aria-checked':marked,'aria-label':'Select '+m.name,onClick:choose},marked&&icon('check')))
+ h('span',{hidden:true},'Preview unavailable'),m.kind!=='image'&&h('span',{className:'playBadge'},icon('play'))),
+ h('small',{className:'assetInfo'},when(m.created)+' · '+(m.bytes/1e6).toFixed(2)+' MB'))
 }
-function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQuery}){
+function Gallery({pair,compare,blocked,items,more,importFiles,filter,query,setQuery,remove,everything}){
  const [pick,set]=state([]),[mode,choose]=state('Grid')
  const bar=useGlass(pick.length>0&&!pair)
- const trigger=ref(null)
- const canCompare=pick.length===2&&pick.every(id=>items.some(m=>m.id===id&&m.kind==='image'))
+ const trigger=ref(null),anchor=ref(null),search=ref(query)
+ search.current=query
+ const has=id=>pick.some(m=>m.id===id)
+ const two=pick.length===2,canExport=pick.length<=1000&&pick.every(m=>m.kind!=='audio')
+ const canCompare=two&&pick.every(m=>m.kind==='image')
+ const whole=items.length>0&&items.every(m=>has(m.id))&&(!more||pick.length>items.length)
+ const selectAll=()=>everything().then(all=>{if(search.current===query)set(all)}).catch(report)
+ function toggle(m,range){
+  const from=items.findIndex(x=>x.id===anchor.current),to=items.indexOf(m)
+  anchor.current=m.id
+  if(range&&from>=0){
+   const span=items.slice(Math.min(from,to),Math.max(from,to)+1)
+   return set([...pick,...span.filter(x=>!has(x.id))])
+  }
+  set(has(m.id)?pick.filter(x=>x.id!==m.id):[...pick,m])
+ }
+ // A selection never outlives what is on screen, so Delete cannot reach files a search has hidden.
+ effect(()=>{set([]);anchor.current=null},[query])
+ effect(()=>{
+  const gone=({detail:m})=>{if(m.deleted)set(old=>old.filter(x=>!m.deleted.includes(x.id)))}
+  window.addEventListener('mars',gone);return ()=>window.removeEventListener('mars',gone)
+ },[])
+ effect(()=>{
+  if(pair||blocked)return
+  const typing=()=>document.activeElement?.tagName==='INPUT'
+  const onKey=e=>{
+   if(typing()||!pick.length)return
+   if(e.key==='Escape')set([])
+   if(['Backspace','Delete'].includes(e.key)){e.preventDefault();remove(pick)}
+  }
+  const onHost=({detail:m})=>{if(m.selectAll&&!typing()&&items.length)selectAll()}
+  window.addEventListener('keydown',onKey);window.addEventListener('mars',onHost)
+  return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('mars',onHost)}
+ })
  if(pair)return h(Comparison,{key:pair.ids.join(':'),pair,blocked,close:()=>{
   compare(null)
   requestAnimationFrame(()=>trigger.current?.focus())
  }})
  return h(F,null,
- h('div',{className:'libraryHead'},h('h1',null,filter),h('div',{className:'search'},icon('zoom'),h('input',{'aria-label':'Search media',placeholder:'Search media',value:query,onChange:e=>setQuery(e.target.value)}))),
- items.length?h(Scroll,{onEnd:more},h('div',{className:'grid'},items.map(m=>h(Card,{key:m.id,item:m,marked:pick.includes(m.id),choose:()=>set(pick.includes(m.id)?pick.filter(k=>k!==m.id):[...pick,m.id]),view:()=>run('present',{id:m.id})}))),more&&h('div',{className:'row center'},btn('Load More',more))):
+ h('div',{className:'libraryHead'},h('h1',null,filter),h('span',{className:'grow'}),
+  items.length>0&&btn(whole?'Deselect All':'Select All',whole?()=>set([]):selectAll),
+  h('div',{className:'search'},icon('zoom'),h('input',{'aria-label':'Search media',placeholder:'Search media',value:query,onChange:e=>setQuery(e.target.value)}))),
+ items.length?h(Scroll,{onEnd:more},h('div',{className:'grid'},items.map(m=>h(Card,{key:m.id,item:m,marked:has(m.id),choose:e=>toggle(m,e.shiftKey),remove:()=>remove([m]),view:()=>run('present',{id:m.id})}))),more&&h('div',{className:'row center'},btn('Load More',more))):
  h(Empty,{text:query?'No media matches this search.':'Capture your screen or bring a file into Mars.',action:query?btn('Clear Search',()=>setQuery('')):primary('Import Media',importFiles)}),
- pick.length>0&&h('div',{ref:bar,className:'dock glass glass-dense'},ib('Clear selection','close',()=>set([])),h('code',null,pick.length),
- h(Segments,{items:['Grid','Split','Overlay','Diff'],value:mode,change:choose}),
- canCompare&&btn('Compare',()=>compare({ids:pick}),'compare','btn-lit',{ref:trigger}),
- btn('Export',()=>run('compose',{ids:pick,mode:mode.toLowerCase()},()=>set([])),'download',canCompare?'':'btn-lit',{disabled:mode!=='Grid'&&pick.length!==2})))
+ pick.length>0&&h('div',{ref:bar,className:'dock glass glass-dense'},ib('Clear selection','close',()=>set([])),h('span',{className:'count'},pick.length+' selected'),
+ two&&canExport&&h(Segments,{items:['Grid','Split','Overlay','Diff'],value:mode,change:choose}),
+ canCompare&&btn('Compare',()=>compare({ids:pick.map(m=>m.id)}),'compare','btn-lit',{ref:trigger}),
+ canExport&&btn('Export',()=>run('compose',{ids:pick.map(m=>m.id),mode:two?mode.toLowerCase():'grid'},()=>set([])),'download'),
+ btn('Delete',()=>remove(pick),'trash','danger')))
 }
