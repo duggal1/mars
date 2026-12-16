@@ -28,6 +28,7 @@ jobs:
         run: |
           brew list --versions webp >/dev/null || brew install webp
           ./build.sh
+          ./benchmarks/run.sh --check
       - name: Build and test portable server
         if: runner.os != 'macOS'
         shell: bash

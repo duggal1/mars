@@ -1,5 +1,5 @@
 // No frame array. A scan retains two small luma planes and the strongest
-// change per second. Full-detail evidence is decoded again on demand.
+// change per second. Exact frames and crop results have a short, bounded cache.
 static NSMutableSet *cancelled;
 static BOOL stopped(Str key){@synchronized(cancelled){return [cancelled containsObject:key];}}
 static Str ocr(CGImageRef im){
@@ -150,6 +150,16 @@ static Dict readEvidence(Dict m,Dict a){
         CGImageRef im=CGBitmapContextCreateImage(c);CGContextRelease(c);NSData *d=jpeg(im,1800);CGImageRelease(im);
         return @{@"times_by_row":times,@"columns":@(cols),@"_images":@[[d base64EncodedStringWithOptions:0]?:@""]};
     }
+    NSArray *key=nil;
+    if([mode isEqual:@"frame"] && [m[@"kind"]isEqual:@"video"] && allowedFile(m[@"path"])){
+        NSArray *version=fileVersion(m[@"path"]);
+        if(version){
+            key=@[version,a[@"time"]?:@0,a[@"x"]?:@0,a[@"y"]?:@0,
+                  a[@"width"]?:NSNull.null,a[@"height"]?:NSNull.null];
+            Dict cached=[evidenceCache() objectForKey:key];
+            if(cached)return cached;
+        }
+    }
     double actual=0;CGImageRef im=readFrame(m,[a[@"time"]doubleValue],&actual,0);
     if(!im)return marsError(@"No frame at this timestamp. Try a nearby time.");
     if(a[@"width"]&&a[@"height"]){
@@ -160,7 +170,9 @@ static Dict readEvidence(Dict m,Dict a){
     if(!im)return marsError(@"Unable to decode region.");
     NSData *preview=jpeg(im,1800);
     Dict result=@{@"time":@(actual),@"width":@(CGImageGetWidth(im)),@"height":@(CGImageGetHeight(im)),@"text":ocr(im),@"_images":@[[preview base64EncodedStringWithOptions:0]?:@""]};
-    CGImageRelease(im);return result;
+    CGImageRelease(im);
+    if(key && preview.length)remember(evidenceCache(),key,result,2*([result[@"_images"][0] length]+[result[@"text"] length]));
+    return result;
 }
 static NSMutableDictionary *speechTasks;
 static void transcribe(Dict m,Dict j){

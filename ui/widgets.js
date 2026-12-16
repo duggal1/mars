@@ -74,12 +74,14 @@ function Segments({items,value,change}){
   }},item)))
 }
 function Slider({value,max,change,label,step=1,format=String}){
- const [hover,setHover]=state(null)
+ const [hover,setHover]=state(null),[drag,setDrag]=state(null)
  const fraction=e=>{const r=e.currentTarget.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))}
- const pct=Math.min(100,100*value/(max||1))+'%'
+ const pct=Math.min(100,100*(drag??value)/(max||1))+'%'
+ const slide=f=>{const next=f*max;setDrag(next);change(next)}
  return h('div',{className:'slider',role:'slider',tabIndex:0,'aria-label':label,'aria-valuemin':0,'aria-valuemax':max,'aria-valuenow':value,'aria-valuetext':format(value),
- onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);change(fraction(e)*max)},
- onPointerMove:e=>{setHover(fraction(e));if(e.currentTarget.hasPointerCapture(e.pointerId))change(fraction(e)*max)},
+ onPointerDown:e=>{e.currentTarget.setPointerCapture(e.pointerId);slide(fraction(e))},
+ onPointerMove:e=>{const f=fraction(e);setHover(f);if(e.currentTarget.hasPointerCapture(e.pointerId))slide(f)},
+ onLostPointerCapture:()=>setDrag(null),
  onPointerLeave:()=>setHover(null),
  onKeyDown:e=>{
  const d=(e.shiftKey?10:1)*step,n={Home:0,End:max,ArrowRight:value+d,ArrowLeft:value-d,ArrowUp:value+d,ArrowDown:value-d}[e.key]

@@ -14,6 +14,10 @@
             "type": "string"
           }
         },
+        "compare_to": {
+          "type": "string",
+          "description": "Previous image ID for one screenshot. Saves the full image and returns diff.changed, changed pixel count and native bounds. Only changed regions get a preview. Requires media_library and image_compose."
+        },
         "count": {
           "type": "integer"
         },

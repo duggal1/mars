@@ -63,26 +63,44 @@ static Dict importURL(NSURL *u){
     if(![fm() copyItemAtURL:u toURL:file(dest) error:&e])return marsError(e.localizedDescription);
     return storeFile(dest,u.lastPathComponent,kind);
 }
+#include "FrameCache.inc"
+static CGImageRef readStill(Str p,int maxSide,size_t maxPixels){
+    CGImageSourceRef src=CGImageSourceCreateWithURL((__bridge CFURLRef)file(p),NULL);
+    if(!src)return NULL;
+    NSDictionary *meta=CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src,0,NULL));
+    int w=[meta[(__bridge NSString *)kCGImagePropertyPixelWidth]intValue],h=[meta[(__bridge NSString *)kCGImagePropertyPixelHeight]intValue];
+    if(maxPixels && (w<=0 || h<=0 || (uint64_t)w*h>maxPixels)){
+        CFRelease(src);return NULL;
+    }
+    int side=MAX(w,h); if(maxSide)side=MIN(side,maxSide);
+    Dict opts=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,(__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(MAX(side,1))};
+    CGImageRef im=CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)opts);
+    CFRelease(src);return im;
+}
 static CGImageRef readFrame(Dict m,double time,double *actual,int maxSide){
     Str p=m[@"path"];if(!p||!allowedFile(p))return NULL;
     if([m[@"kind"]isEqual:@"video"]){
+        CMTime requested=CMTimeMakeWithSeconds(MAX(0,time),60000);
+        NSArray *key=actual&&!maxSide?[fileVersion(p) arrayByAddingObject:@(requested.value)]:nil;
+        NSArray *hit=key?[frameCache() objectForKey:key]:nil;
+        if(hit){
+            *actual=[hit[1] doubleValue];
+            return CGImageRetain((__bridge CGImageRef)hit[0]);
+        }
         AVAssetImageGenerator *g=[AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset URLAssetWithURL:file(p) options:nil]];
         g.appliesPreferredTrackTransform=YES;
         if(maxSide)g.maximumSize=CGSizeMake(maxSide,maxSide);
         if(actual){g.requestedTimeToleranceBefore=kCMTimeZero;g.requestedTimeToleranceAfter=kCMTimeZero;}
         CMTime out=kCMTimeInvalid;
-        CGImageRef img=[g copyCGImageAtTime:CMTimeMakeWithSeconds(MAX(0,time),60000) actualTime:&out error:nil];
+        CGImageRef img=[g copyCGImageAtTime:requested actualTime:&out error:nil];
         if(actual)*actual=CMTIME_IS_NUMERIC(out)?CMTimeGetSeconds(out):0;
+        if(key && img && CMTIME_IS_NUMERIC(out)){
+            size_t bytes=CGImageGetBytesPerRow(img)*CGImageGetHeight(img);
+            remember(frameCache(),key,@[(__bridge id)img,@(*actual)],bytes);
+        }
         return img;
     }
-    CGImageSourceRef src=CGImageSourceCreateWithURL((__bridge CFURLRef)file(p),NULL);
-    if(!src)return NULL;
-    NSDictionary *meta=CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src,0,NULL));
-    int w=[meta[(__bridge NSString *)kCGImagePropertyPixelWidth]intValue],h=[meta[(__bridge NSString *)kCGImagePropertyPixelHeight]intValue];
-    int side=MAX(w,h); if(maxSide)side=MIN(side,maxSide);
-    Dict opts=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,(__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(MAX(side,1))};
-    CGImageRef im=CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)opts);
-    CFRelease(src);return im;
+    return readStill(p,maxSide,0);
 }
 static CGContextRef canvas(size_t w,size_t h){
     if(!w||!h||w>16383||h>16383||w*h>85000000)return NULL;
@@ -121,13 +139,15 @@ static Dict saveWebP(WebPPicture *pic,Str name){
 static Dict saveCanvas(CGContextRef c,Str name){
     if(!c)return marsError(@"Image is too large. Use fewer images or a smaller crop.");
     int w=(int)CGBitmapContextGetWidth(c),h=(int)CGBitmapContextGetHeight(c);
-    unsigned char *pixels=CGBitmapContextGetData(c),*out=NULL;
+    unsigned char *pixels=CGBitmapContextGetData(c);
     // Core Graphics uses premultiplied alpha. WebP receives straight BGRA.
     mars_straight(pixels,(size_t)w*h);
     WebPPicture pic;WebPPictureInit(&pic);pic.use_argb=1;pic.width=w;pic.height=h;
-    BOOL imported=WebPPictureImportBGRA(&pic,pixels,w*4);CGContextRelease(c);(void)out;
-    if(!imported){WebPPictureFree(&pic);return marsError(@"WebP encoding failed. Check dimensions.");}
-    return saveWebP(&pic,name);
+    // canvas() owns contiguous BGRA. On Apple silicon this is WebP's native ARGB layout.
+    pic.argb=(uint32_t *)pixels;pic.argb_stride=w;
+    Dict result=saveWebP(&pic,name);
+    CGContextRelease(c);
+    return result;
 }
 static Dict saveImage(CGImageRef im,Str name){
     if(!im)return marsError(@"Frame unavailable.");
@@ -135,25 +155,29 @@ static Dict saveImage(CGImageRef im,Str name){
     if(c)CGContextDrawImage(c,CGRectMake(0,0,w,h),im);
     return saveCanvas(c,name);
 }
-// Build small display previews before WebP consumes the frame. Never retain the full buffer.
-static id displayThumbnail(const WebPPicture *pic){
-    CGFloat scale=MIN(1.,560./MAX(pic->width,pic->height));
-    size_t w=MAX(1,lround(pic->width*scale)),h=MAX(1,lround(pic->height*scale));
+static id imageThumbnail(CGImageRef src){
+    if(!src)return nil;
+    CGFloat width=CGImageGetWidth(src),height=CGImageGetHeight(src);
+    CGFloat scale=MIN(1.,560./MAX(width,height));
+    size_t w=MAX(1,lround(width*scale)),h=MAX(1,lround(height*scale));
     CGContextRef dst=canvas(w,h);
     if(!dst)return nil;
+    CGContextDrawImage(dst,CGRectMake(0,0,w,h),src);
+    CGImageRef result=CGBitmapContextCreateImage(dst);
+    CGContextRelease(dst);
+    return CFBridgingRelease(result);
+}
+static id pictureThumbnail(const WebPPicture *pic,BOOL window){
     CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     size_t stride=pic->argb_stride*sizeof(uint32_t);
     CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,pic->argb,stride*pic->height,NULL);
     CGImageRef src=provider?CGImageCreate(pic->width,pic->height,8,32,stride,cs,
-        kCGBitmapByteOrder32Little|kCGImageAlphaNoneSkipFirst,provider,NULL,true,kCGRenderingIntentDefault):NULL;
+        kCGBitmapByteOrder32Little|(window?kCGImageAlphaPremultipliedFirst:kCGImageAlphaNoneSkipFirst),provider,NULL,true,kCGRenderingIntentDefault):NULL;
     CGColorSpaceRelease(cs);
     if(provider)CGDataProviderRelease(provider);
-    if(!src){CGContextRelease(dst);return nil;}
-    CGContextDrawImage(dst,CGRectMake(0,0,w,h),src);
-    CGImageRelease(src);
-    CGImageRef result=CGBitmapContextCreateImage(dst);
-    CGContextRelease(dst);
-    return CFBridgingRelease(result);
+    id result=imageThumbnail(src);
+    if(src)CGImageRelease(src);
+    return result;
 }
 static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
     int count=(int)items.count;
@@ -161,18 +185,23 @@ static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
     if(!count||count>1000||(pair&&count!=2))return marsError(@"Choose two images for overlay or difference, or a nonempty grid.");
     int cols=pair?1:MIN(count,MAX(1,columns?:round(sqrt(count*1.5)))),rows=pair?1:(count+cols-1)/cols;
     int w=0,h=0,cap=preview?MIN(560,1800/MAX(cols,rows)):0;
-    NSMutableArray *small=preview?[NSMutableArray array]:nil;
+    NSMutableArray *decoded=[NSMutableArray array];
+    size_t remaining=64*1024*1024;
     for(Dict item in items){@autoreleasepool{
         id cached=preview?item[@"thumbnail"]:nil;
         CGImageRef im=cached?CGImageRetain((__bridge CGImageRef)cached):readFrame(item,0,NULL,cap);
-        if(im&&preview)[small addObject:(__bridge id)im];
         if(!im)return marsError(@"An input image could not be opened.");
+        size_t bytes=CGImageGetBytesPerRow(im)*CGImageGetHeight(im);
+        if(preview || (pair && bytes && bytes<=remaining)){
+            [decoded addObject:(__bridge id)im];
+            if(!preview)remaining-=bytes;
+        }else [decoded addObject:NSNull.null];
         w=MAX(w,(int)CGImageGetWidth(im));h=MAX(h,(int)CGImageGetHeight(im));CGImageRelease(im);
     }}
     CGContextRef c=canvas(w*cols,h*rows);if(!c)return marsError(@"Grid exceeds WebP or memory limits. Split into smaller groups.");
     int i=0;
     for(Dict item in items){@autoreleasepool{
-        CGImageRef im=preview?CGImageRetain((__bridge CGImageRef)small[i]):readFrame(item,0,NULL,cap);
+        CGImageRef im=decoded[i]!=NSNull.null?CGImageRetain((__bridge CGImageRef)decoded[i]):readFrame(item,0,NULL,cap);
         if(!im){CGContextRelease(c);return marsError(@"Source changed during export.");}
         if(i&&pair){
             if([mode isEqual:@"diff"])CGContextSetBlendMode(c,kCGBlendModeDifference);

@@ -3,7 +3,8 @@ function Viewer({asset,back,jobs,hidden,dialog,items}){
  const at=items.findIndex(m=>m.id===asset.id)
  function adjacent(delta){if(at>=0&&items[at+delta])run('present',{id:items[at+delta].id})}
  const [clock,setClock]=state({time:0,duration:0,playing:false}),[zoom,Z]=state(0),[volume,V]=state(1),[loop,L]=state(false),[details,show]=state(false),[timeline,set]=state(null),[speech,words]=state('')
- const holder=ref(null),progress=ref(null)
+ const holder=ref(null),progress=ref(null),currentClock=ref(clock)
+ currentClock.current=clock
  const image=asset.kind==='image',video=asset.kind==='video'
  const act=(action,params={})=>run('present',{action,...params})
  const jump=time=>act('seek',{time})
@@ -11,7 +12,7 @@ function Viewer({asset,back,jobs,hidden,dialog,items}){
  function scan(mode){run('inspect',{mode,id:asset.id},j=>{progress.current=j.id;notify(mode==='index'?'Scanning frames and sound':'Transcribing on this Mac')})}
  effect(()=>{
   function recv({detail:m}){
-   if(m.playback)setClock(m.playback)
+   if(m.playback?.id===asset.id)setClock(m.playback)
    if(m.job?.id===progress.current&&m.job?.state==='ready'){
     if(m.job.speech){words(m.job.speech.map(t=>t.word).join(' ')||'No words recognized.');show(true)}
     else getTimeline()
@@ -26,18 +27,18 @@ function Viewer({asset,back,jobs,hidden,dialog,items}){
   const observer=new ResizeObserver(sync);observer.observe(holder.current);sync()
   window.addEventListener('resize',sync)
   return ()=>{observer.disconnect();window.removeEventListener('resize',sync);post('videoRect',{})}
- },[video,hidden,details])
+ },[video,asset.id,hidden,details])
  effect(()=>{
   const onKey=e=>{
    if(hidden||e.target.closest('button,input,[role=slider]'))return
    if(e.key==='Escape')back()
    if(e.key==='1'&&image)Z(1)
-   if(e.key===' '&&!image){e.preventDefault();act(clock.playing?'pause':'play')}
+   if(e.key===' '&&!image){e.preventDefault();act(currentClock.current.playing?'pause':'play')}
    if(image&&['ArrowLeft','ArrowRight'].includes(e.key))adjacent(e.key==='ArrowLeft'?-1:1)
-   if(!image&&['ArrowLeft','ArrowRight'].includes(e.key))jump(clock.time+(e.key==='ArrowLeft'?-5:5))
+   if(!image&&['ArrowLeft','ArrowRight'].includes(e.key))jump(currentClock.current.time+(e.key==='ArrowLeft'?-5:5))
   }
   window.addEventListener('keydown',onKey);return ()=>window.removeEventListener('keydown',onKey)
- },[hidden,clock,image,items])
+ },[hidden,asset.id,image,items,back])
  const busy=jobs.some(j=>['index','speech'].includes(j.kind))
  const values=timeline?.audio?.levels?.slice(0,48).map(n=>Math.min(1,n*5))
  return h('div',{className:'viewer'},

@@ -105,16 +105,21 @@ static void sourceList(Reply done){
     }
     if(dispatch_semaphore_wait(self.permits,DISPATCH_TIME_NOW)){self.dropped++;return;}
     if(dispatch_semaphore_wait(globalFrames,DISPATCH_TIME_NOW)){dispatch_semaphore_signal(self.permits);self.dropped++;return;}
-    // Displays are opaque BGRA: hand the pixels straight to WebP, no CGImage round trip. Windows can carry alpha and take the colour-managed path.
+    // Copy once before returning the ScreenCaptureKit surface. WebP owns the copy.
+    BOOL window=[self.source hasPrefix:@"window:"];
     CGImageRef im=NULL;WebPPicture *pic=NULL;
-    if([self.source hasPrefix:@"display:"]){
-        pic=malloc(sizeof(WebPPicture));
-        CVPixelBufferLockBaseAddress(pb,kCVPixelBufferLock_ReadOnly);
-        BOOL ok=WebPPictureInit(pic);
-        pic->use_argb=1;pic->width=(int)CVPixelBufferGetWidth(pb);pic->height=(int)CVPixelBufferGetHeight(pb);
-        ok=ok&&WebPPictureImportBGRA(pic,CVPixelBufferGetBaseAddress(pb),(int)CVPixelBufferGetBytesPerRow(pb));
+    if(CVPixelBufferGetPixelFormatType(pb)==kCVPixelFormatType_32BGRA &&
+       CVPixelBufferLockBaseAddress(pb,kCVPixelBufferLock_ReadOnly)==kCVReturnSuccess){
+        pic=calloc(1,sizeof(*pic));
+        if(pic && WebPPictureInit(pic)){
+            pic->use_argb=1;
+            pic->width=(int)CVPixelBufferGetWidth(pb);
+            pic->height=(int)CVPixelBufferGetHeight(pb);
+            if(!WebPPictureImportBGRA(pic,CVPixelBufferGetBaseAddress(pb),(int)CVPixelBufferGetBytesPerRow(pb))){
+                WebPPictureFree(pic);free(pic);pic=NULL;
+            }
+        }else{free(pic);pic=NULL;}
         CVPixelBufferUnlockBaseAddress(pb,kCVPixelBufferLock_ReadOnly);
-        if(!ok){WebPPictureFree(pic);free(pic);pic=NULL;}
     }
     if(!pic){
         CIImage *ci=[CIImage imageWithCVPixelBuffer:pb];
@@ -124,7 +129,11 @@ static void sourceList(Reply done){
     int idx=self.count;self.last=pts;self.count++;
     dispatch_group_async(self.group,encodes,^{@autoreleasepool{
         Str frameName=[NSString stringWithFormat:@"Frame %03d.webp",idx+1];
-        id thumbnail=pic&&idx<self.previewCount?displayThumbnail(pic):nil;
+        id thumbnail=idx<self.previewCount?(pic?pictureThumbnail(pic,window):imageThumbnail(im)):nil;
+        if(window && pic){
+            for(int row=0;row<pic->height;row++)
+                mars_straight((uint8_t *)(pic->argb+row*pic->argb_stride),pic->width);
+        }
         NSMutableDictionary *item=[(pic?saveWebP(pic,frameName):saveImage(im,frameName))mutableCopy];
         if(thumbnail)item[@"thumbnail"]=thumbnail;
         if(pic)free(pic);if(im)CGImageRelease(im);item[@"source"]=self.source;item[@"timestamp"]=@(CMTimeGetSeconds(pts));
@@ -144,6 +153,8 @@ static void sourceList(Reply done){
     if(self.width<2||self.height<2||(int64_t)self.width*self.height>85000000){self.result(marsError(@"Invalid source size."));return;}
     SCStreamConfiguration *cfg=[SCStreamConfiguration new];cfg.width=self.width;cfg.height=self.height;
     cfg.minimumFrameInterval=CMTimeMake(1,fps);cfg.queueDepth=6;cfg.showsCursor=self.movie;
+    // Let the compositor convert window pixels to the same sRGB space as canvas().
+    if(!self.movie && [self.source hasPrefix:@"window:"])cfg.colorSpaceName=kCGColorSpaceSRGB;
     cfg.pixelFormat=kCVPixelFormatType_32BGRA;cfg.capturesAudio=self.movie&&[a[@"system_audio"]boolValue];cfg.excludesCurrentProcessAudio=YES;
     cfg.sampleRate=48000;cfg.channelCount=2;
     NSError *e=nil;
@@ -276,7 +287,7 @@ static void runShared(Str key,Dict a,NSArray *waiters){
         });
     });
 }
-static void capture(Dict a,BOOL movie,Reply done){
+static void captureRaw(Dict a,BOOL movie,Reply done){
     if(movie||[a[@"count"]intValue]>1){captureCore(a,movie,done);return;}
     if(!shotBusy){shotBusy=[NSMutableSet set];shotNext=[NSMutableDictionary dictionary];}
     Str key=[NSString stringWithFormat:@"%d|%d|%@|%@",show(a),[a[@"preview"]isEqual:@NO],str(a[@"source"]),[arr(a[@"sources"])componentsJoinedByString:@","]];
@@ -284,4 +295,26 @@ static void capture(Dict a,BOOL movie,Reply done){
         NSMutableArray *q=shotNext[key]?:[NSMutableArray array];[q addObject:[done copy]];shotNext[key]=q;return;
     }
     runShared(key,a,@[[done copy]]);
+}
+
+#include "Difference.inc"
+static void capture(Dict a,BOOL movie,Reply done){
+    if(!a[@"compare_to"]){captureRaw(a,movie,done);return;}
+    if(movie || (a[@"count"] && [a[@"count"]doubleValue]!=1) || arr(a[@"sources"]).count>1){
+        done(marsError(@"compare_to requires a single screenshot of one source."));return;
+    }
+    dispatch_async(work,^{
+        Dict previous=media(str(a[@"compare_to"]));
+        if(![previous[@"kind"]isEqual:@"image"]){
+            done(marsError(@"compare_to requires an existing Mars image ID."));return;
+        }
+        NSMutableDictionary *raw=[a mutableCopy];
+        raw[@"preview"]=@NO;
+        // Diff is per caller. Only the current screenshot can be shared.
+        mainq(^{
+            captureRaw(raw,NO,^(Dict result){
+                compareCapture(previous,result,![a[@"preview"]isEqual:@NO],done);
+            });
+        });
+    });
 }

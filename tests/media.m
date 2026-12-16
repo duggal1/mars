@@ -1,0 +1,60 @@
+// No screen, library grants or user files needed.
+#import "../native/Mars.m"
+
+static CGImageRef fixture(size_t width,BOOL changed){
+    CGContextRef c=canvas(width,4);
+    assert(c);
+    uint32_t *pixels=CGBitmapContextGetData(c);
+    for(size_t i=0;i<width*4;i++)pixels[i]=0xff101010;
+    if(changed)pixels[width+2]=0xffe01010;
+    CGImageRef result=CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return result;
+}
+
+int main(int argc,const char **argv){
+    @autoreleasepool{
+        assert(argc==2);
+        root=@(argv[1]);
+        CGImageRef a=fixture(5,NO),b=fixture(5,YES),wide=fixture(6,NO);
+        Dict same=difference(a,a,@"prev",YES);
+        assert([same[@"diff"][@"changed"]isEqual:@NO] && !same[@"_images"]);
+        Dict changed=difference(a,b,@"prev",YES);
+        Dict rect=@{@"x":@2,@"y":@1,@"width":@1,@"height":@1};
+        assert([changed[@"diff"][@"bounds"]isEqual:rect]);
+        assert([changed[@"diff"][@"pixels"]intValue]==1);
+        assert([changed[@"_images"][0] length]>0);
+        assert(!difference(a,b,@"prev",NO)[@"_images"]);
+        Dict resized=difference(a,wide,@"prev",YES);
+        assert([resized[@"diff"][@"resized"]boolValue]);
+        assert([resized[@"diff"][@"pixels"]intValue]==24);
+        assert(difference(NULL,b,@"prev",YES)[@"error"]);
+        assert([requiredCaps(@"capture",@{})count]==1);
+        NSArray *caps=requiredCaps(@"capture",@{@"compare_to":@"prev"});
+        assert([caps containsObject:@"media_library"] && [caps containsObject:@"image_compose"]);
+        __block BOOL rejected=NO;
+        capture(@{@"compare_to":@"prev",@"count":@2},NO,^(Dict r){rejected=r[@"error"]!=nil;});
+        assert(rejected);
+
+        assert(!sqlite3_open(":memory:",&db));
+        assert(!sqlite3_exec(db,"CREATE TABLE media(id TEXT PRIMARY KEY, name TEXT, path TEXT, kind TEXT, created REAL, bytes INTEGER)",NULL,NULL,NULL));
+        Dict first=saveImage(a,@"before.webp"),second=saveImage(b,@"after.webp");
+        assert(media(first[@"id"]) && media(second[@"id"]));
+        dispatch_semaphore_t finished=dispatch_semaphore_create(0);
+        compareCapture(first,@{@"items":@[second]},YES,^(Dict out){
+            assert([out[@"diff"][@"bounds"]isEqual:rect]);
+            assert([out[@"items"][0][@"id"]isEqual:second[@"id"]]);
+            dispatch_semaphore_signal(finished);
+        });
+        assert(!dispatch_semaphore_wait(finished,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC)));
+        NSArray *version=fileVersion(first[@"path"]);
+        remember(evidenceCache(),version,changed,512);
+        assert([evidenceCache() objectForKey:version]);
+        NSData *other=[NSData dataWithContentsOfFile:second[@"path"]];
+        assert([other writeToFile:first[@"path"] atomically:YES]);
+        assert(![evidenceCache() objectForKey:fileVersion(first[@"path"])]);
+        CGImageRelease(a);CGImageRelease(b);CGImageRelease(wide);
+        sqlite3_close(db);
+        puts("Media comparisons, permissions, WebP round trip and cache invalidation passed.");
+    }
+}
