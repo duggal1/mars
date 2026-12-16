@@ -3,11 +3,11 @@ const panes={Library:'All local media',Agents:'Codex and Claude Code'}
 function App(){
  const [view,setView]=state('Agents'),[items,setItems]=state([]),[batch,setBatch]=state(null),[query,search]=state(''),[selected,select]=state(null)
  const [drawer,open]=state(false),[notice,setNotice]=state(null),[paused,pause]=state(false),[modal,dialog]=state(null),[clientsState,status]=state({}),[jobs,setJobs]=state([]),[version,refresh]=state(0),[limit,size]=state(60),[filter,filterBy]=state('All')
- const [pair,compare]=state(null)
+ const [pair,compare]=state(null),[picking,setPicking]=state(false),[device,setDevice]=state('Original')
  const first=ref(true),active=jobs.filter(j=>j.state==='running'),recording=active.find(j=>['capture','record'].includes(j.kind))
  function go(p){
   if(selected)post('present',{action:'pause'})
-  compare(null);select(null);setBatch(null);search('');filterBy('All');size(60);setView(p);open(false)
+  compare(null);select(null);setBatch(null);setPicking(false);search('');filterBy('All');size(60);setView(p);open(false)
  }
  function agents(){run('connect',{},d=>{status(d);if(first.current&&Object.values(d).includes('Installed'))setView('Library');first.current=false})}
  effect(()=>{
@@ -85,9 +85,9 @@ function App(){
   view==='Library'&&!!visible.length&&!selected&&!pair&&btn('Import Media',importFiles,'add'),
   ib('Fullscreen','max',windowAction('max'))),
  !bridge&&h('div',{className:'offline'},'Preview only. Open Mars.app for local access.'),
- selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,remove,hidden:blocked}):
+ selected?h(Viewer,{key:selected.id,asset:selected,items:visible,jobs:active,back:()=>{select(null);post('present',{action:'pause'})},dialog,remove,device,setDevice,hidden:blocked}):
  view==='Library'?h(F,null,!pair&&h('div',{className:'filters'},batch?btn('All Media',()=>setBatch(null),'prev'):h(Segments,{items:['All','Images','Video','Audio'],value:filter,change:v=>{search('');filterBy(v);size(60)}})),
- h(Gallery,{pair,compare,blocked,remove,everything,key:batch?'batch':filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
+ h(Gallery,{picking,setPicking,pair,compare,blocked,remove,everything,key:batch?'batch':filter,items:visible,filter:batch?'Capture batch':filter==='All'?'Library':filter,more:!batch&&items.length===limit&&limit<1000?()=>size(Math.min(1000,limit+60)):null,importFiles,query,setQuery:search})):
  h(Scroll,{key:view},views[view]())),
  modal&&h(Modal,{heading:modal.heading,close:()=>dialog(null)},h('p',null,modal.text),h('div',{className:'row end'},btn('Cancel',()=>dialog(null)),btn(modal.action,()=>{dialog(null);modal.fn()},null,'btn-lit'))),
  h('div',{role:'status',className:'notices'},notice&&h('div',{className:'toast glass glass-dense',onMouseEnter:()=>pause(true),onMouseLeave:()=>pause(false),onFocus:()=>pause(true),onBlur:()=>pause(false)},

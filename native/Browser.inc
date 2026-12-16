@@ -246,6 +246,8 @@ static void sweepProfiles(void){
 @property(nonatomic,strong) AVAssetWriter *writer;
 @property(nonatomic,strong) AVAssetWriterInput *video;
 @property(nonatomic,strong) AVAssetWriterInputPixelBufferAdaptor *adaptor;
+// Decoders share this one reference. The adaptor drops its own pool as soon as the writer ends.
+@property(nonatomic,strong) id pool;
 @property(nonatomic,strong) NSMutableDictionary *decoded;
 @property(nonatomic,strong) dispatch_source_t wheel;
 @property(nonatomic,copy) Reply result;
@@ -390,6 +392,8 @@ static void sweepProfiles(void){
     if([self.writer canAddInput:self.video])[self.writer addInput:self.video];
     if(![self.writer startWriting]){[self fail:@"MARS_ENCODER_UNAVAILABLE" message:self.writer.error.localizedDescription?:@"The video encoder did not start." retry:YES];return;}
     [self.writer startSessionAtSourceTime:kCMTimeZero];
+    self.pool=(__bridge id)self.adaptor.pixelBufferPool;
+    if(!self.pool){[self fail:@"MARS_ENCODER_UNAVAILABLE" message:@"The video encoder did not start." retry:YES];return;}
     [self limit:10 code:@"MARS_CAPTURE_TIMEOUT" message:@"The page did not draw a frame in time."];
     [self run:@[@[@"Page.startScreencast",@{@"format":@"jpeg",@"quality":@90,@"everyNthFrame":@1,
         @"maxWidth":@(self.pixelWidth),@"maxHeight":@(self.pixelHeight)}]] then:^{}];
@@ -425,8 +429,8 @@ static void sweepProfiles(void){
     if(!image)return nil;
     CVPixelBufferRef buffer=NULL;
     // Never rescale. A frame of another size means the viewport was not honored.
-    if(CGImageGetWidth(image)==self.pixelWidth&&CGImageGetHeight(image)==self.pixelHeight&&self.adaptor.pixelBufferPool)
-        CVPixelBufferPoolCreatePixelBuffer(NULL,self.adaptor.pixelBufferPool,&buffer);
+    if(CGImageGetWidth(image)==self.pixelWidth&&CGImageGetHeight(image)==self.pixelHeight)
+        CVPixelBufferPoolCreatePixelBuffer(NULL,(__bridge CVPixelBufferPoolRef)self.pool,&buffer);
     if(buffer){
         CVPixelBufferLockBaseAddress(buffer,0);
         CGColorSpaceRef space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

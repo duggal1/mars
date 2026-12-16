@@ -45,7 +45,7 @@ Connecting an agent also installs a hook that stops shell commands which would o
 
 | Platform | Edition | Requirements |
 | --- | --- | --- |
-| [macOS ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip) | Native app, CLI and all eight MCP tools | Apple silicon, macOS 14+ |
+| [macOS ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-macOS-arm64.zip) | Native app, CLI and all nine MCP tools | Apple silicon, macOS 14+ |
 | [Windows ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Windows-x64.zip) | Screenshot CLI and three MCP tools | x64 desktop, Windows PowerShell |
 | [Linux ↓](https://github.com/duggal1/mars/releases/latest/download/Mars-Linux-x64.tar.gz) | Screenshot CLI and three MCP tools | x64 desktop, scrot on X11 or grim on supported Wayland compositors, xdg-open |
 
@@ -134,7 +134,11 @@ The first three tools are available on every platform. [Mac schemas](integration
 
 ### Clean up the library
 
-Tick the box above a thumbnail, or use **Select All** (⌘A) to pick everything that matches the current filter and search. Shift-click ticks a range. **Delete**, or the Delete key, moves the files to the macOS Trash after you confirm, so you can still restore them in Finder. Agents cannot delete media.
+Choose **Filter** to show the checkboxes. Click a file to pick it, or use **Select All** (⌘A) for everything that matches the current tab and search. Shift-click picks a range. **Done** or Escape hides the checkboxes again. **Delete**, or the Delete key, moves the files to the macOS Trash after you confirm, so you can still restore them in Finder. Agents cannot delete media.
+
+### Preview on a device
+
+Open an image or a video and choose **Phone**, **Tablet** or **Desktop** under it. Mars frames the file, turns the device to match its shape, and lets you scroll a long page. **Rotate** turns it the other way. The frame shows the pixels you captured. To see a site's real mobile layout, capture it at phone size first, for example `width` 390 and `height` 844.
 
 ### What changed on screen?
 

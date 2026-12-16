@@ -9,6 +9,8 @@ const symbols={
  pin:'M7 3h6v6M13 3L5 11m-3-4v7h7',zoom:'M11 6.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 10l4 4',
  stop:'M4 4h8v8H4z',menu:'M2 4h12M2 8h12M2 12h12',
  trash:'M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4',
+ filter:'M2 4.5h12M4.5 8h7M7 11.5h2',
+ rotate:'M13.5 8A5.5 5.5 0 1 1 11.6 3.8M11.8 1.2v2.8H9',
  loop:'M12 5H5a3 3 0 0 0-3 3m8-6 3 3-3 3M4 11h7a3 3 0 0 0 3-3m-8 6-3-3 3-3',
  sound:'M2 6h3l4-3v10l-4-3H2zM12 5Q15 8 12 11',
  safe:'M8 2 2.5 4v3q0 5 5.5 7 5.5-2 5.5-7V4ZM6 8l1.5 1.5L10 6',
@@ -64,9 +66,9 @@ function Choice({label,value,onChange,children}){
  return h('button',{className:'choice',role:'checkbox','aria-label':label,'aria-checked':value,onClick:onChange},
   children,h('span',{className:'box'},value&&icon(value==='mixed'?'min':'check')))
 }
-function Segments({items,value,change}){
+function Segments({items,value,change,label='Mode'}){
  const i=items.indexOf(value)
- return h('div',{className:'segments',role:'radiogroup','aria-label':'Mode'},
+ return h('div',{className:'segments',role:'radiogroup','aria-label':label},
   h('span',{className:'runner',style:{width:'calc((100% - 4px) / '+items.length+')',transform:'translateX('+i*100+'%)'}}),
   items.map((item,n)=>h('button',{key:item,role:'radio','aria-checked':i===n,tabIndex:i===n?0:-1,onClick:()=>change(item),onKeyDown:e=>{
     if(!e.key.startsWith('Arrow'))return;e.preventDefault()

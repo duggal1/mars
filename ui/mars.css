@@ -107,6 +107,7 @@ dialog::backdrop{background:rgb(0 0 0/.58)}
 .asset.marked{background:var(--raised)}
 .assetHead{display:flex;align-items:center;gap:4px;padding:6px 6px 0}
 .assetHead .names{flex:1}
+.asset:not(.picking) .assetHead .names{padding-left:8px;line-height:30px}
 .assetHead .tip{bottom:auto;top:110%}
 .assetInfo{padding:2px 14px 12px}
 .names{position:relative;min-width:0}
@@ -117,11 +118,17 @@ button.picture{width:calc(100% - 12px);margin:6px;aspect-ratio:1.6;display:flex;
 .playBadge{position:absolute;inset:0;margin:auto;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:linear-gradient(rgb(255 255 255/.2),rgb(255 255 255/.07)),rgb(10 10 10/.42);-webkit-backdrop-filter:blur(16px) saturate(1.8);backdrop-filter:blur(16px) saturate(1.8);box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 8px 24px -6px rgb(0 0 0/.6);transition:transform 220ms var(--out)}
 .playBadge svg{width:20px;height:20px;transform:translateX(1px)}
 .picture:hover .playBadge{transform:scale(1.08)}
+.noPreview{color:var(--ink-3)}
+.noPreview:not([hidden])+.playBadge{display:none}
+.asset.marked{box-shadow:0 0 0 1.5px var(--ink-2)}
 button.mark,button.discard{display:grid;place-items:center;width:30px;height:30px;border-radius:10px}
 button.discard{color:var(--ink-3);opacity:0}
 button.discard:hover{color:var(--bad);background:var(--bad-bg)}
 .asset:hover .discard,.asset:focus-within .discard{opacity:1}
-.mark:hover .box{box-shadow:0 0 0 1px var(--ink-3)}
+.mark .box{border-radius:50%;background:none;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.mark:hover .box{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.mark[aria-checked=true] .box{box-shadow:none}
+.mark .box svg{width:12px}
 .count{padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dock{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:8px;border-radius:16px;gap:8px;flex-wrap:wrap;justify-content:center}
 .viewer,.rail{flex:1;display:flex;min-height:0;flex-direction:column}
@@ -135,7 +142,7 @@ button.discard:hover{color:var(--bad);background:var(--bad-bg)}
 .event{overflow-wrap:anywhere}
 .rail p{margin:8px}
 .rail h2{margin-top:12px}
-.transport{padding:12px 24px;display:grid;gap:8px;min-height:88px}
+.transport{padding:12px 24px 16px;display:grid;gap:10px;min-height:88px}
 .volume{width:112px}
 .slider{position:relative;flex:1;display:flex;align-items:center;height:28px;touch-action:none}
 .track,.level{height:8px;border-radius:var(--r-pill)}
@@ -152,7 +159,7 @@ button.discard:hover{color:var(--bad);background:var(--bad-bg)}
  .segments button{padding:0 8px}.runner{height:44px}
  .centerForm{width:calc(100% - 32px);margin-top:24px}.libraryHead{padding:16px}.filters{margin:12px 16px 0}
  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px 12px 124px}
- .dock{bottom:max(8px,env(safe-area-inset-bottom));width:96%}.actions{flex-wrap:wrap}.transport{padding:8px}
+ .viewBar .segments{width:100%}.dock{bottom:max(8px,env(safe-area-inset-bottom));width:96%}.actions{flex-wrap:wrap}.transport{padding:8px}
  .clientCard .status{padding:4px;font-size:12px}.status svg{display:none}.choice{gap:8px}
 }
 @media(hover:none){button.discard{opacity:1}}
