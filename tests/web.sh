@@ -11,7 +11,7 @@ mkdir -p build
 tmp=$(mktemp -d "$PWD/build/web.XXXXXXXX")
 server=
 trap '[[ -z "$server" ]] || kill "$server" 2>/dev/null; rm -rf "$tmp"' EXIT
-xcrun clang -fobjc-arc -fblocks -arch arm64 -std=gnu17 -Os -Wall -Wno-unused-function -Wno-deprecated-declarations \
+xcrun clang -fobjc-arc -fblocks -arch arm64 -std=gnu17 -Os -Wall ${MARS_TEST_FLAGS:-} -Wno-unused-function -Wno-deprecated-declarations \
     -mmacosx-version-min=14.0 -I"$prefix/include" tests/web.m -o "$tmp/web" \
     "$prefix/lib/libwebp.a" "$prefix/lib/libsharpyuv.a" -lsqlite3 -Wl,-w "${frameworks[@]}"
 # http.server looks up the machine's name before it listens, which can take many seconds. A plain TCP server does not.
@@ -29,7 +29,22 @@ for _ in $(seq 1 50); do port=$(sed -n 's/^port \([0-9]*\)$/\1/p' "$tmp/server.l
 site="http://127.0.0.1:$port/"
 mkdir "$tmp/library" "$tmp/crash" "$tmp/home"
 export CFFIXED_USER_HOME="$tmp/home" # credentials and settings stay out of the real home folder
-"$tmp/web" "$tmp/library" "$site" check "$seconds" "$minimum"
+if ! "$tmp/web" "$tmp/library" "$site" check "$seconds" "$minimum"; then
+    # macOS writes the report a moment after a crash. Show where it happened.
+    sleep 5
+    python3 - "$tmp" <<'PY'
+import glob,json,os,sys
+for path in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/web-*.ips")):
+    if os.path.getmtime(path)<os.path.getmtime(sys.argv[1])-600: continue
+    report=json.loads(open(path).read().split("\n",1)[1])
+    print(path,report.get("exception"),report.get("termination"),report.get("asi"))
+    for thread in report["threads"]:
+        if thread.get("triggered"):
+            print("queue:",thread.get("queue"))
+            for f in thread["frames"][:25]: print("  ",report["usedImages"][f["imageIndex"]].get("name"),f.get("symbol"),f.get("sourceLine",""))
+PY
+    exit 1
+fi
 # Force quit while recording. Chrome must exit on its own and the next launch must remove its profile.
 group=$("$tmp/web" "$tmp/crash" "$site" crash 2>/dev/null || true)
 if [[ "$group" =~ ^[0-9]+$ ]]; then

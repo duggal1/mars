@@ -135,6 +135,7 @@ static void stopping(void){
 int main(int argc,const char **argv){
     @autoreleasepool{
         assert(argc>=4);
+        setvbuf(stdout,NULL,_IOLBF,0); // keep progress visible if a later check crashes
         [NSApplication sharedApplication];[NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
         startFixture(argv[1]);cache=join(root,@"cache");mkdirs(cache);site=@(argv[2]);
         work=dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0);
