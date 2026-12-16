@@ -18,11 +18,28 @@
 
 ## What is Mars?
 
-Mars is a local [Model Context Protocol](https://modelcontextprotocol.io/) server. It gives an agent a way to capture the screen and return the image in the same conversation. On macOS it can also record a window, compare frames, inspect audio, and open the result in a native player.
+Mars is a local [Model Context Protocol](https://modelcontextprotocol.io/) server. It gives an agent a way to capture the screen and return the image in the same conversation. On macOS it can also record a window, record a website in a hidden browser, compare frames, inspect audio, and open the result in a native player.
 
 > Record the checkout window for ten seconds. Find the frame where the total changes and show me the before and after.
 
 The Mac host can start in the background. A capture stays out of your way until you ask to see it. The media library stays on your computer. Images, audio excerpts and text returned to an agent can be sent to its model provider.
+
+### Record a website without touching the screen
+
+> Record recent.design for twenty seconds while it scrolls.
+
+```json
+{"url":"https://recent.design","seconds":20,"scroll":true}
+```
+
+Pass `url` to `record` or `capture`. Mars loads the page in its own headless Chrome and saves the result to your library. You see no window, tab, focus change or pointer movement, and your own browser is never used. macOS Screen Recording permission is not required.
+
+- **Needs** Google Chrome on the Mac, and **Headless web recording** switched on for the agent in **Agents**.
+- **Defaults** to 1440 × 900 at Retina density. Set `width`, `height` and `scale` for other layouts.
+- **Private.** Each job gets a temporary profile that is deleted afterwards, so pages appear logged out. Only `http` and `https` addresses work, including localhost. Downloads are blocked.
+- **Limits.** One web job runs at a time. There is no page audio yet, and some sites block headless browsers.
+
+Connecting an agent also installs a hook that stops shell commands which would open, scroll or type into your browser. It prevents mistakes. It is not a security boundary.
 
 ## Downloads
 
@@ -57,13 +74,14 @@ cd mars
 ./install.sh
 ```
 
-This installs the app in ~/Applications and the launcher in ~/.local/bin. Keep a single installed copy. Run `./build.sh` instead to build and test without installing.
+This installs the app in ~/Applications, or updates the copy in /Applications if you have one, and puts the launcher in ~/.local/bin. It does not open Mars unless you pass `--open`. Keep a single installed copy. Run `./build.sh` instead to build and test without installing.
 
 ```sh
 mars doctor
 mars library '{"action":"sources"}'
 mars capture '{"count":15,"show":false}'
 mars record '{"seconds":4,"system_audio":false}'
+mars record '{"url":"https://example.com","seconds":20,"scroll":true}'
 mars play ./demo.mp4
 mars permissions
 ```
@@ -97,7 +115,7 @@ The flag enables capture for that server process. Remove the server entry and st
 | **capture** | A screenshot. On Mac, request a window, a display or a burst of up to 1,000 frames. |
 | **library** | Saved media IDs. On Mac, discover capture sources and search the catalog. |
 | **present** | Open a result. On Mac, play, pause, seek or loop media. |
-| **record** | A background job for H.264 video. System audio is opt-in. |
+| **record** | A background job for H.264 video of a window, a display or a web page. System audio is opt-in. |
 | **inspect** | A timeline, overview, exact frame, crop, OCR or short audio excerpt. |
 | **compose** | A grid, split view, overlay or difference image. |
 | **schedule** | Timers, alarms and reminders. |
@@ -124,6 +142,8 @@ Mars returns `diff.changed`, the changed pixel count and, for changes, a top-lef
 **One host owns the Mac session.** Each client starts a Rust stdio process. The [protocol layer](src/protocol.rs) dispatches JSON-RPC requests, checks argument types and allows up to 16 tool calls in flight per connection. The [Mac bridge](src/macos.rs) connects to a per-user Unix socket and starts the host in the background if necessary. The native host checks the peer, evaluates the [client grant](native/Policy.inc), and routes the operation. A stable request ID lets the host recognize a retry.
 
 **Capture has a bounded memory budget.** [ScreenCaptureKit](native/Capture.inc) provides pixel buffers. Opaque displays can go directly from BGRA into lossless WebP. For window screenshots the compositor converts to sRGB and Mars restores straight alpha before encoding. Per-stream and global semaphores limit outstanding work. When capacity runs out, the stream counts dropped frames. On a static screen, fewer distinct frames may arrive before the deadline.
+
+**Web pages never reach the screen.** [The hidden browser](native/Browser.inc) is the installed Chrome, controlled over an inherited pipe with no debugging port. Frames decode in parallel and are encoded in order. Chrome exits when its pipe closes, even if Mars is force quit, and the next launch removes any leftover profile.
 
 **Media files and metadata have different lifetimes.** [The library](native/Library.inc) writes media under `~/Movies/Mars/YYYY-MM-DD/` before adding a row to SQLite. The catalog uses write-ahead logging. [Analysis](native/Analysis.inc) decodes frames, samples luminance on a 160 × 90 grid and records change events. Vision runs OCR on up to 16 high-change moments. An agent can request the original frame when a small detail matters.
 
@@ -176,6 +196,7 @@ The size figures are from the optimized signed build. The memory figures are ear
 ## Development
 
 - **Mac** — `./build.sh` compiles the native host, runs tests, signs the bundle and checks the executable size.
+- **Web capture** — `./tests/web.sh` records a local page at 2880 × 1800 in a hidden browser. It needs Chrome and fails below 45 fps.
 - **Windows and Linux** — `cargo test --locked --release` then `cargo build --locked --release`.
 - **Documentation** — `python3 scripts/readme.py` regenerates the illustrations and copies the original logo unchanged.
 - **Website** — `cd web && npm ci && npm run dev`. The production build is static HTML, CSS, fonts and SVGs.

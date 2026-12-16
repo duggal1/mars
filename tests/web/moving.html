@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Moving fixture</title>
+<style>html{background:#2060c0}body{margin:0;height:200000px;font:120px monospace;color:#fff}
+#n{position:fixed;left:40%;top:40%}#bar{position:fixed;top:0;left:0;width:200px;height:100%;background:#fff}
+.mark{position:absolute;left:300px;width:80px;height:80px;background:#ffd000}</style>
+<div id="bar"></div><div id="n">0</div>
+<script>
+for(let y=0;y<20000;y+=400){const m=document.createElement('div');m.className='mark';m.style.top=y+'px';document.body.append(m)}
+let n=0;const tick=()=>{document.getElementById('n').textContent=++n;document.getElementById('bar').style.transform=`translateX(${n*7%1200}px)`;requestAnimationFrame(tick)};tick()
+</script>

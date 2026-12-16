@@ -4,6 +4,8 @@ mars show ./frame.webp        Import and show
 mars timer 120 "Check mix"    Start a countdown
 mars capture '{"count":15}'   Gallery burst
 mars record '{"seconds":4}'   Record a clip
+mars record '{"url":"https://example.com","seconds":20,"scroll":true}'
+                              Record a web page in a hidden browser
 mars library '{"action":"sources"}'
 mars inspect '{"id":"...","mode":"index"}'
 mars tools                    Print all eight tool schemas

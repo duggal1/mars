@@ -32,6 +32,8 @@ int main(int argc,const char **argv){
         assert([requiredCaps(@"capture",@{})count]==1);
         NSArray *caps=requiredCaps(@"capture",@{@"compare_to":@"prev"});
         assert([caps containsObject:@"media_library"] && [caps containsObject:@"image_compose"]);
+        for(Str op in @[@"capture",@"record"])assert([requiredCaps(op,@{@"url":@"https://example.com"})isEqual:@[@"web_capture"]]);
+        assert([requiredCaps(@"record",@{})isEqual:@[@"screen_recording"]]);
         __block BOOL rejected=NO;
         capture(@{@"compare_to":@"prev",@"count":@2},NO,^(Dict r){rejected=r[@"error"]!=nil;});
         assert(rejected);

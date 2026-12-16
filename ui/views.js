@@ -1,5 +1,7 @@
 const clients={codex:'Codex',claude:'Claude Code'}
-const capNames={screen_capture:'Screen capture',screen_recording:'Screen recording',system_audio:'System audio recording',media_playback:'Media playback',media_library:'Media library access',image_compose:'Image comparison and composition',media_analysis:'Video and audio analysis',timers:'Timers and alarms',reminders:'Apple Reminders',files:'Approved file and workspace access'}
+// The terminal is always enrolled. It has permissions, but nothing to connect or disconnect.
+const holders={...clients,terminal:'Terminal'}
+const capNames={screen_capture:'Screen capture',screen_recording:'Screen recording',web_capture:'Headless web recording',system_audio:'System audio recording',media_playback:'Media playback',media_library:'Media library access',image_compose:'Image comparison and composition',media_analysis:'Video and audio analysis',timers:'Timers and alarms',reminders:'Apple Reminders',files:'Approved file and workspace access'}
 const capKeys=Object.keys(capNames)
 function Agents({status,refresh,go}){
  const [selection,set]=state(Object.keys(clients)),[caps,setCaps]=state(capKeys),[forever,setForever]=state(true),[busy,setBusy]=state(false),[result,setResult]=state({}),[review,setReview]=state('')
@@ -17,6 +19,7 @@ function Agents({status,refresh,go}){
   }catch(e){report(e)}finally{setBusy(false)}
  }
  const authorized=Object.keys(clients).filter(c=>P(c).authorized||P(c).revoked)
+ const listed=Object.keys(holders).filter(c=>P(c).authorized||P(c).revoked)
  return h('div',{className:'setup centerForm'},
   motif('Agents'),h('h1',null,'Connect your agents'),
   h('p',null,'Authorize once. Access stays on across restarts until you revoke it. No prompts, no timeouts.'),
@@ -36,14 +39,14 @@ function Agents({status,refresh,go}){
   Object.entries(result).map(([k,r])=>r.startsWith('Error')&&h('p',{key:k,className:'bad'},clients[k]+' · '+r)),
   h('div',{className:'row between actions'},authorized.length?btn('Revoke All Access',()=>act({action:'revokeAll'},'All access revoked'),'safe','danger'):btn('Open Library',()=>go('Library'),'open'),
     busy?h(Matrix,{live:true}):primary('Authorize & Connect',()=>setReview('setup'),!selection.length||!caps.length)),
-  authorized.map(c=>h('section',{key:c,className:'card clientCard'},
-    h('div',{className:'row between'},h('span',{className:'grow'},clients[c],h('small',null,P(c).revoked?'Access revoked':P(c).lastUsed?'Last used '+new Date(P(c).lastUsed*1000).toLocaleString():'Not used yet')),
+  listed.map(c=>h('section',{key:c,className:'card clientCard'},
+    h('div',{className:'row between'},h('span',{className:'grow'},holders[c],h('small',null,P(c).revoked?'Access revoked':P(c).lastUsed?'Last used '+new Date(P(c).lastUsed*1000).toLocaleString():'Not used yet')),
       P(c).revoked?btn('Restore Access',()=>act({action:'grant',clients:[c],capabilities:caps,permanent:forever},'Access restored'),null,'btn-lit'):btn('Revoke Access',()=>act({action:'revoke',client:c},'Access revoked'),'safe'),
-      btn('Disconnect Agent',()=>{set([c]);setReview('remove')},null,'danger')),
+      clients[c]&&btn('Disconnect Agent',()=>{set([c]);setReview('remove')},null,'danger')),
     !P(c).revoked&&capKeys.map(k=>h(Choice,{key:k,label:capNames[k],value:(P(c).capabilities||[]).includes(k),onChange:()=>{const have=P(c).capabilities||[];act({action:'set',client:c,capabilities:have.includes(k)?have.filter(x=>x!==k):[...have,k],permanent:P(c).permanent})}},h('span',{className:'grow'},capNames[k]))))),
   review&&h(Modal,{heading:review==='remove'?'Disconnect agent':'Authorize & Connect',close:()=>setReview('')},
    h('p',null,selection.map(k=>clients[k]).join(' and ')),
-   h('p',null,review==='remove'?'Removes the Mars MCP entry, skill, hook and stored credential. Your media stays in place.':'Installs the Mars MCP server, skill and session hook, then grants the selected capabilities'+(forever?' permanently.':' until Mars quits.')+' Existing hook settings are backed up first.'),
+   h('p',null,review==='remove'?'Removes the Mars MCP entry, skill, hooks and stored credential. Your media stays in place.':'Installs the Mars MCP server, skill and hooks, then grants the selected capabilities'+(forever?' permanently.':' until Mars quits.')+' Existing hook settings are backed up first.'),
    h('div',{className:'row end'},btn('Cancel',()=>setReview('')),btn(review==='remove'?'Disconnect':'Authorize & Connect',install,null,'btn-lit'))))
 }
 function Capture({jobs}){

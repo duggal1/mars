@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>Dialog fixture</title>
+<style>html{background:#2060c0}</style><p>Dialogs, popups and downloads must not stall a capture.</p>
+<script>alert('one');confirm('two');window.open('static.html');
+const a=document.createElement('a');a.href='moving.html';a.download='never-saved.html';document.body.append(a);a.click()</script>

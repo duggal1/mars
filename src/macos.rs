@@ -3,6 +3,7 @@ use serde_json::{json,Value as V};
 use std::{fs,io::{self,Read,Write,BufRead},os::unix::{fs::{DirBuilderExt,MetadataExt},net::{UnixListener,UnixStream}},path::PathBuf,process::Command,sync::atomic::{AtomicUsize,Ordering},thread,time::Duration};
 mod setup;
 mod protocol;
+mod guard;
 type Result<T>=std::result::Result<T,String>;
 #[cfg(target_os="macos")]
 extern "C" {
@@ -137,6 +138,12 @@ fn execute()->Result<()>{
         "open"=>launch(false),
         "mcp"=>protocol::listen(arg(1)),
         "hook"=>{println!("{}",json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":include_str!("../integration/context.txt").trim()}}));Ok(())},
+        "guard"=>{
+            // Fail open and stay local: a broken guard must never block the agent or start the app.
+            let mut input=String::new();
+            if io::stdin().lock().take(MAX).read_to_string(&mut input).is_ok(){if let Some(reply)=guard::check(&input){println!("{reply}")}}
+            Ok(())
+        },
         "doctor"=>{println!("{}",doctor()?);Ok(())},
         "setup"|"remove"|"status"=>{println!("{}",setup::run(verb,&args[1..])?);Ok(())},
         "help"|"--help"|"-h"=>{println!("{}",include_str!("../integration/help.txt"));Ok(())},

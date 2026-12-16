@@ -16,7 +16,25 @@ static void sourceList(Reply done){
         done(@{@"sources":list});
     });
 }
-@interface MarsStream:NSObject<SCStreamOutput,SCStreamDelegate>
+static Dict movieSettings(int width,int height,int fps){
+    return @{AVVideoCodecKey:AVVideoCodecTypeH264,AVVideoWidthKey:@(width),AVVideoHeightKey:@(height),
+      AVVideoCompressionPropertiesKey:@{AVVideoAverageBitRateKey:@((int)bounded(width*(double)height*fps*.115,2000000,100000000)),AVVideoExpectedSourceFrameRateKey:@(fps)}};
+}
+// Move a finished recording into the library and describe the file that was actually written.
+static Dict publishMovie(Str partial,Str name,Dict facts){
+    Str dest=outputPath(name);NSError *e=nil;
+    if(![fm() moveItemAtPath:partial toPath:dest error:&e])return marsError(e.localizedDescription);
+    NSMutableDictionary *m=[storeFile(dest,name,@"video")mutableCopy];
+    if(m[@"error"])return m;
+    [m addEntriesFromDictionary:facts];
+    AVURLAsset *asset=[AVURLAsset URLAssetWithURL:file(dest) options:nil];
+    double length=CMTimeGetSeconds(asset.duration);
+    m[@"seconds"]=@(isfinite(length)?length:0);
+    m[@"has_audio"]=@([asset tracksWithMediaType:AVMediaTypeAudio].count>0);
+    m[@"playable"]=@(asset.playable);
+    return m;
+}
+@interface MarsStream:NSObject<SCStreamOutput,SCStreamDelegate,MarsRecorder>
 @property(nonatomic,strong) SCStream *stream;
 @property(nonatomic,strong) AVAssetWriter *writer;
 @property(nonatomic,strong) AVAssetWriterInput *video,*audio;
@@ -59,17 +77,9 @@ static void sourceList(Reply done){
     [self.writer endSessionAtSourceTime:end];[self.video markAsFinished];[self.audio markAsFinished];
     [self.writer finishWritingWithCompletionHandler:^{
         if(self.writer.status!=AVAssetWriterStatusCompleted){self.result(marsError(self.writer.error.localizedDescription));return;}
-        Str dest=outputPath(@"Recording.mp4");NSError *e=nil;
-        if(![fm() moveItemAtPath:self.path toPath:dest error:&e]){self.result(marsError(e.localizedDescription));return;}
-        NSMutableDictionary *m=[storeFile(dest,@"Recording.mp4",@"video")mutableCopy];
-        m[@"source"]=self.source;m[@"start_pts"]=@(CMTimeGetSeconds(self.first));
-        AVURLAsset *asset=[AVURLAsset URLAssetWithURL:file(dest) options:nil];
-        double length=CMTimeGetSeconds(asset.duration);
-        m[@"seconds"]=@(isfinite(length)?length:0);
-        m[@"has_audio"]=@([asset tracksWithMediaType:AVMediaTypeAudio].count>0);
-        m[@"playable"]=@(asset.playable);m[@"frames"]=@(self.count);m[@"dropped"]=@(self.dropped);
-        m[@"width"]=@(self.width);m[@"height"]=@(self.height);
-        self.result(m);self.result=nil;self.stream=nil;
+        self.result(publishMovie(self.path,@"Recording.mp4",@{@"source":self.source,@"start_pts":@(CMTimeGetSeconds(self.first)),
+            @"frames":@(self.count),@"dropped":@(self.dropped),@"width":@(self.width),@"height":@(self.height)}));
+        self.result=nil;self.stream=nil;
     }];
 }
 -(void)stop{dispatch_async(self.queue,^{self.manual=YES;[self end:nil];});}
@@ -162,8 +172,7 @@ static void sourceList(Reply done){
         self.path=join(root,[NSString stringWithFormat:@".%@.partial.mp4",uuid()]);
         self.writer=[[AVAssetWriter alloc]initWithURL:file(self.path) fileType:AVFileTypeMPEG4 error:&e];
         if(!self.writer){self.result(marsError(e.localizedDescription));return;}
-        Dict settings=@{AVVideoCodecKey:AVVideoCodecTypeH264,AVVideoWidthKey:@(self.width),AVVideoHeightKey:@(self.height),
-          AVVideoCompressionPropertiesKey:@{AVVideoAverageBitRateKey:@((int)bounded(self.width*(double)self.height*fps*.115,2000000,100000000)),AVVideoExpectedSourceFrameRateKey:@(fps)}};
+        Dict settings=movieSettings(self.width,self.height,fps);
         if(![self.writer canApplyOutputSettings:settings forMediaType:AVMediaTypeVideo]){self.result(marsError(@"This native size cannot be encoded. Select a different source."));return;}
         self.video=[AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];self.video.expectsMediaDataInRealTime=YES;
         if(![self.writer canAddInput:self.video]){self.result(marsError(@"Video input unavailable."));return;}[self.writer addInput:self.video];
@@ -204,6 +213,12 @@ static void sourceList(Reply done){
     });
 }
 @end
+#include "Browser.inc"
+
+static BOOL isBrowser(SCWindow *w){
+    return [@[@"com.google.chrome",@"com.google.chrome.canary",@"org.chromium.chromium",@"com.apple.safari",@"company.thebrowser.browser",
+        @"com.microsoft.edgemac",@"com.brave.browser",@"org.mozilla.firefox"]containsObject:w.owningApplication.bundleIdentifier.lowercaseString?:@""];
+}
 static void captureCore(Dict a,BOOL movie,Reply done){
     NSArray *asked=arr(a[@"sources"]);
     if(!asked.count)asked=@[str(a[@"source"]).length?a[@"source"]:[NSString stringWithFormat:@"display:%u",CGMainDisplayID()]];
@@ -217,6 +232,10 @@ static void captureCore(Dict a,BOOL movie,Reply done){
             filters[sourceID(d)]=[[SCContentFilter alloc]initWithDisplay:d excludingWindows:excluded];
         }
         for(SCWindow *w in c.windows)if(w.owningApplication.processID!=getpid()&&[keys containsObject:sourceID(w)])filters[sourceID(w)]=[[SCContentFilter alloc]initWithDesktopIndependentWindow:w];
+        // Agents should record a page by URL. The user's own browser needs an explicit request.
+        if(movie&&[a[@"agent"]isEqual:@YES]&&![a[@"visible"]boolValue])for(SCWindow *w in c.windows)if([keys containsObject:sourceID(w)]&&isBrowser(w)){
+            done(marsFail(@"MARS_USE_HEADLESS",@"This is the user's browser. Call record with url to use a hidden browser. Pass visible:true only if the user asked to record this window.",NO,@"record_with_url"));return;
+        }
         for(Str k in keys)if(!filters[k]){done(marsError(@"Source unavailable. Refresh sources and select it again."));return;}
         int64_t estimate=0;
         for(Str key in keys){
@@ -288,6 +307,7 @@ static void runShared(Str key,Dict a,NSArray *waiters){
     });
 }
 static void captureRaw(Dict a,BOOL movie,Reply done){
+    if(a[@"url"]){captureWeb(a,movie,done);return;}
     if(movie||[a[@"count"]intValue]>1){captureCore(a,movie,done);return;}
     if(!shotBusy){shotBusy=[NSMutableSet set];shotNext=[NSMutableDictionary dictionary];}
     Str key=[NSString stringWithFormat:@"%d|%d|%@|%@",show(a),[a[@"preview"]isEqual:@NO],str(a[@"source"]),[arr(a[@"sources"])componentsJoinedByString:@","]];

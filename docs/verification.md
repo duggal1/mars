@@ -22,6 +22,14 @@ Run the following in a clean checkout on Apple silicon.
 4. Index a known two-minute clip. Compare timestamps against source counters, an injected flash and an audio click. Try speech on a supported locale. Check failure states with a silent clip, an unsupported file and offline speech unavailable. Check the file table after a relaunch.
 5. Test VoiceOver, full keyboard navigation, contrast, reduced motion, transparency, first-launch permissions, notification delivery with Focus, reconnection, full disk and cancellation. External first-light or audio loopback is still needed for end-to-end playback measurements.
 
+## Headless web capture
+
+Run `./tests/web.sh` on Apple silicon with Google Chrome installed. It drives the production code with a temporary library and a local page. On an M1 with 8 GB, a scrolling 20-second recording at 2880 × 1800 averaged 58 to 59 fps with no dropped frames. CI runs a shorter version without the speed requirement. Heavy sites are limited by how fast Chrome draws them: recent.design, which plays many videos while scrolling, averaged 36 fps with no dropped frames.
+
+It checks exact sizes, duration, colors, rejected addresses and arguments, agent permissions, stopping early, a browser crash, a Mars force quit and leftover processes or profiles. It also samples the screen throughout and fails if the hidden browser becomes frontmost or shows a window.
+
+These still need a person: approving **Headless web recording** in Agents, and confirming in a live Claude Code and Codex session that the hook blocks `open https://example.com`. The Codex reply format was checked against the installed binary, not in a live session.
+
 ## Stress commands
 
 These commands create real files. Use non-sensitive content and check available space first. The Python runner uses only the standard library. It is optional, and is never part of Mars.

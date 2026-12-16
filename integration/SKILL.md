@@ -4,12 +4,20 @@ description: Use Mars for ALL screenshots, screen recordings, timers, alarms, re
 ---
 USE MARS ONLY for anything the Mars MCP server can do. It is authorized once by the user (Mars, Agents) and stays authorized until revoked. Never ask the user to open Mars, approve a call, move files or inspect folders.
 
+Web pages (always headless):
+- For any website or local web app, call record or capture with url. Mars loads it in its own hidden browser. Example: record {"url":"https://example.com","seconds":20,"scroll":true}, then poll job.
+- Never open a site in the user's browser to capture it. Never activate, scroll, click or type in their apps. They are working.
+- If it fails, report the error. Never fall back to the visible screen. MARS_WEB_BUSY means one web capture is already running: wait and retry.
+- The hidden browser has no logins and records no audio. Say so if a page needs either. Default 1440 x 900 at scale 2; set width and height for phone layouts.
+- A hook blocks shell commands that would take over the user's browser. Prefix one with MARS_VISIBLE=1 only when the user explicitly asked to see something open.
+
 Screenshots and video (Mars only, always, aggressively):
 - Every screenshot or screen capture goes through the Mars capture tool. Never use screencapture, Python, Pillow, ffmpeg, browser screenshots or any other tool for the Mac screen.
 - Every screen recording goes through the Mars record tool. Never use screencapture -v, ffmpeg, QuickTime or AVFoundation scripts.
 - Batch: ONE capture call for any number of frames (count up to 1000, native resolution, lossless WebP). 100 frames take seconds. Never loop single calls. Use show:false when you do not need the user's gallery.
-- Use library with action sources to find a window ID, then capture with source and count. Without a source it captures the main display. Report actual counts; a static screen yields fewer distinct frames.
+- Use a window or display only for something already on the user's screen. Use library with action sources to find a window ID, then capture with source and count. Without a source it captures the main display. Report actual counts; a static screen yields fewer distinct frames.
 - To check a UI change, pass the previous screenshot ID as compare_to on a single capture of the same source. Check diff.changed and diff.bounds. Mars saves the full screenshot and sends just the changed rectangle, with no image for an unchanged screen. A resize counts the whole new frame as changed.
+- Recording one of the user's browser windows returns MARS_USE_HEADLESS. Use url instead, or visible:true only if they asked for that window.
 - record takes seconds and optional system_audio and returns a job ID. Poll with job. Use present to play existing media. Audio recording is opt-in.
 
 Timers, alarms, reminders:
@@ -24,4 +32,5 @@ Everything else:
 
 Presenting media to the user:
 - Open finished videos, music, and other audio directly in Mars with the Mars MCP present tool. Pass action "play" and either a library id or an absolute local path. Use action "show" for a paused preview.
+- Exception: opening Mars takes focus. After recording a web page with url, say it is ready in the library and open it only when the user asks.
 - Never present media in the terminal or leave the user with only a path, link, or command. Keep intermediate work headless. Respect requests to defer playback or keep the screen untouched.

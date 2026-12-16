@@ -1,10 +1,26 @@
 [
   {
     "name": "capture",
-    "description": "Native WebP screenshots. count is successive complete frames per source. sources are display:ID or window:ID. Default main display.",
+    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "url": {
+          "type": "string",
+          "description": "http or https address. Opens in a hidden browser with a fresh profile, never on the user's screen. Use this for every web page. Not combined with source or sources."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Page width for url, 320 to 3840. Default 1440."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Page height for url, 240 to 2160. Default 900."
+        },
+        "scale": {
+          "type": "integer",
+          "description": "Pixel density for url, 1 or 2. Default 2 (Retina)."
+        },
         "source": {
           "type": "string"
         },
@@ -37,10 +53,30 @@
   },
   {
     "name": "record",
-    "description": "Start recording selected source(s) into H.264 MP4. Returns a job ID. Default 4 seconds. System audio opt-in.",
+    "description": "Record H.264 MP4 and return a job ID. For a web page pass url: it loads in a hidden browser and nothing appears on the user's screen. For something already on screen pass source or sources. Default 4 seconds. System audio is opt-in and not available with url.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "url": {
+          "type": "string",
+          "description": "http or https address. Opens in a hidden browser with a fresh profile, never on the user's screen. Use this for every web page. Not combined with source or sources."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Page width for url, 320 to 3840. Default 1440."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Page height for url, 240 to 2160. Default 900."
+        },
+        "scale": {
+          "type": "integer",
+          "description": "Pixel density for url, 1 or 2. Default 2 (Retina)."
+        },
+        "scroll": {
+          "type": "boolean",
+          "description": "With url, scroll down smoothly for the whole recording."
+        },
         "source": {
           "type": "string"
         },
@@ -65,6 +101,10 @@
         "request_id": {
           "type": "string",
           "description": "Optional stable retry key"
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "Only when the user asked to record their own browser window."
         }
       },
       "additionalProperties": false

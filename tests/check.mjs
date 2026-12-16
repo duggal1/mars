@@ -10,6 +10,15 @@ for(const {name,inputSchema} of schema){
  assert.equal(inputSchema.additionalProperties,false)
  assert.equal(inputSchema.type,'object')
 }
+const tool=name=>schema.find(t=>t.name===name).inputSchema.properties
+for(const name of ['capture','record'])for(const key of ['url','width','height','scale'])assert.ok(tool(name)[key],name+'.'+key)
+assert.equal(tool('record').scroll.type,'boolean')
+assert.equal(tool('capture').scroll,undefined)
+// Every capability the host knows must be visible in Agents, or nobody can grant it.
+const caps=[...source('native/Policy.inc').match(/allCaps\(void\)\{([^}]+)\}/)[1].matchAll(/@"(\w+)"/g)].map(m=>m[1])
+const names=source('ui/views.js').match(/capNames=\{([^}]+)\}/)[1]
+assert.ok(caps.includes('web_capture'))
+for(const cap of caps)assert.ok(names.includes(cap+':'),cap)
 const engine=source('ui/dots.js')
 assert.ok(source('design.md').includes(engine))
 const dots=await import('data:text/javascript;base64,'+Buffer.from(engine).toString('base64'))
