@@ -109,8 +109,10 @@ static void screenshots(void){
 }
 static Dict recording(Str name,double seconds,BOOL scroll,double minimum){
     Dict job=call(@"record",@{@"url":local(name),@"seconds":@(seconds),@"scroll":@(scroll)});
-    Dict busy=call(@"record",@{@"url":local(name)});
-    CHECK([busy[@"code"]isEqual:@"MARS_WEB_BUSY"],@"%@",busy);
+    // A second web job runs alongside the first instead of being rejected.
+    Dict second=call(@"record",@{@"url":local(name),@"seconds":@.5});
+    CHECK(second[@"id"]&&!second[@"error"],@"%@",second);
+    Dict parallel=finished(second,45);CHECK(arr(parallel[@"items"]).count==1,@"%@",parallel);
     until(^Dict{return activePages.anyObject.chrome.pid>0?@{}:nil;},10);pid_t group=activePages.anyObject.chrome.pid;
     Dict out=finished(job,seconds+45),item=arr(out[@"items"]).firstObject;CHECK(item,@"%@",out);
     double length=[item[@"seconds"]doubleValue],fps=[item[@"frames"]intValue]/length;
@@ -137,7 +139,9 @@ static void stopping(void){
     CHECK([item[@"playable"]boolValue]&&[item[@"seconds"]doubleValue]>.2&&[item[@"seconds"]doubleValue]<30,@"%@",item);
     clean(group);
     job=call(@"record",@{@"url":local(@"moving.html")});call(@"job",@{@"id":job[@"id"],@"action":@"stop"});
-    CHECK([finished(job,20)[@"code"]isEqual:@"MARS_CANCELLED"],@"%@",jobs[job[@"id"]]);clean(0);
+    // Stopped before the page was ready: a short clip is still saved.
+    Dict early=arr(finished(job,40)[@"items"]).firstObject;
+    CHECK([early[@"playable"]boolValue]&&[early[@"seconds"]doubleValue]<=1.5,@"%@",jobs[job[@"id"]]);clean(0);
     job=call(@"record",@{@"url":local(@"moving.html"),@"seconds":@60});
     CHECK(until(^Dict{return activePages.anyObject.written>5?@{}:nil;},40),@"no frames");
     group=activePages.anyObject.chrome.pid;kill(-group,SIGKILL);
