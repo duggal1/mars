@@ -85,7 +85,11 @@ int main(int argc,const char **argv){
         Dict gone=deleteMedia(@[lost[@"id"],@"outside",@7]);
         assert([gone[@"deleted"]isEqual:@[lost[@"id"]]] && [gone[@"failed"]isEqual:@1]);
         assert([fm() removeItemAtPath:outside error:nil]);
-        assert(queryMedia(@{}).count==3 && media(first[@"id"]) && media(second[@"id"]));
+        // A listing hides the row whose file is gone; a lookup by ID still finds it and says why.
+        assert(queryMedia(@{}).count==2 && queryMedia(@{@"id":@"outside"}).count==1 && media(first[@"id"]) && media(second[@"id"]));
+        assert([queryMedia(@{@"limit":@1,@"offset":@1}).firstObject[@"id"]isEqual:first[@"id"]]);
+        assert([unavailable(@"outside")[@"code"]isEqual:@"MARS_MEDIA_MISSING"]);
+        assert([unavailable(@"never")[@"code"]isEqual:@"MARS_MEDIA_NOT_FOUND"] && [unavailable(nil)[@"code"]isEqual:@"MARS_MEDIA_NOT_FOUND"]);
         // Names stay plain, take a number when used, and old coded names are cleaned up.
         assert([first[@"name"]isEqual:@"before.webp"] && [[first[@"path"]lastPathComponent]isEqual:@"before.webp"]);
         Dict twin=saveImage(a,@"before.webp");
@@ -129,8 +133,21 @@ int main(int argc,const char **argv){
         NSData *other=[NSData dataWithContentsOfFile:second[@"path"]];
         assert([other writeToFile:first[@"path"] atomically:YES]);
         assert(![evidenceCache() objectForKey:fileVersion(first[@"path"])]);
+        // Import: undecodable movies are refused before copying, library files are used in place,
+        // and the same outside file imports once.
+        Str webm=join(NSTemporaryDirectory(),[uuid() stringByAppendingString:@".webm"]);
+        assert([@"not a decodable movie" writeToFile:webm atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+        NSUInteger before=queryMedia(@{@"limit":@1000}).count;
+        assert([importURL(file(webm))[@"code"]isEqual:@"MARS_UNSUPPORTED_CODEC"] && queryMedia(@{@"limit":@1000}).count==before);
+        assert([importURL(file(second[@"path"]))[@"id"]isEqual:second[@"id"]] && queryMedia(@{@"limit":@1000}).count==before);
+        Str still=join(NSTemporaryDirectory(),[uuid() stringByAppendingString:@".webp"]);
+        assert([fm() copyItemAtPath:second[@"path"] toPath:still error:nil]);
+        Dict once=importURL(file(still)),twice=importURL(file(still));
+        assert(once[@"id"] && [once[@"id"]isEqual:twice[@"id"]] && queryMedia(@{@"limit":@1000}).count==before+1);
+        assert([requiredCaps(@"inspect",@{@"path":still})containsObject:@"files"]);
+        for(Str p in @[webm,still])[fm() removeItemAtPath:p error:nil];
         CGImageRelease(a);CGImageRelease(b);CGImageRelease(wide);
         sqlite3_close(db);
-        puts("Media comparisons, permissions, WebP round trip and cache invalidation passed.");
+        puts("Media comparisons, permissions, WebP round trip, cache invalidation, missing files and headless import passed.");
     }
 }

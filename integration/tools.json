@@ -222,12 +222,16 @@
   },
   {
     "name": "inspect",
-    "description": "Index frames, motion, OCR and audio locally. Fetch timeline, overview sheet, change pair, frame crop, audio or speech. Times in seconds, coordinates in source pixels.",
+    "description": "Index frames, motion, OCR and audio locally. Pass id from library, or path to an absolute local media file: it is imported headlessly and the reply carries its library ID as asset. Use that id afterwards. Fetch timeline, overview sheet, change pair, frame crop, audio or speech. Times in seconds, coordinates in source pixels. MARS_UNSUPPORTED_CODEC means macOS cannot decode the file (WebM, MKV, VP9, AV1): convert it to H.264 MP4 and pass the new path.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute local media file to import without opening Mars, for example a downloaded video. Not combined with id."
         },
         "mode": {
           "type": "string",

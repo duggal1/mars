@@ -52,6 +52,8 @@ static Dict indexMedia(Dict m,Str key){
     AVAssetTrack *track=[asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     NSMutableArray *moments=[NSMutableArray array];
     int frames=0;double last=0;BOOL complete=NO;
+    if(!track&&[m[@"kind"]isEqual:@"video"])
+        return marsFail(@"MARS_UNSUPPORTED_CODEC",@"This video has no track macOS can decode. Convert it to H.264 MP4, for example ffmpeg -i in.webm -c:v libx264 -pix_fmt yuv420p -c:a aac out.mp4, and inspect that path.",NO,@"convert_media");
     if(track){
         AVAssetReader *reader=[[AVAssetReader alloc]initWithAsset:asset error:nil];
         AVAssetReaderTrackOutput *out=[[AVAssetReaderTrackOutput alloc]initWithTrack:track outputSettings:@{(id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)}];

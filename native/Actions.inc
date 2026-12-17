@@ -141,7 +141,7 @@ static void playback(Dict a,Reply done){
     dispatch_async(work,^{
         Dict item=a[@"path"]?importURL(file(str(a[@"path"]))):media(a[@"id"]);
         mainq(^{
-            if(!item||item[@"error"]){done(item?:marsError(@"Media unavailable. Import the original again."));return;}
+            if(!item||item[@"error"]){done(item?:unavailable(a[@"id"]));return;}
             present(item,![action isEqual:@"show"],[a[@"time"]doubleValue]);
             done(item);emitUI(@{@"refresh":@YES});
         });
@@ -151,7 +151,7 @@ static void route(Str op,Dict a,Reply done){
     if([op isEqual:@"library"]){
         if([a[@"action"]isEqual:@"sources"]){sourceList(done);return;}
         if([a[@"action"]isEqual:@"reveal"]){
-            Dict item=media(a[@"id"]);if(a[@"id"]&&!item){done(marsError(@"File missing."));return;}
+            Dict item=media(a[@"id"]);if(a[@"id"]&&!item){done(unavailable(a[@"id"]));return;}
             [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[file(item?item[@"path"]:root)]];done(@{});return;
         }
         dispatch_async(work,^{done(@{@"items":queryMedia(a),@"folder":root});});return;
@@ -178,7 +178,24 @@ static void route(Str op,Dict a,Reply done){
         done(j);return;
     }
     if([op isEqual:@"inspect"]){
-        Dict m=media(a[@"id"]);if(!m){done(marsError(@"Select an existing asset."));return;}
+        // A local path is imported headlessly: no window, no focus change. The reply carries
+        // the new library ID as asset so later calls can pass id instead.
+        if(str(a[@"path"]).length&&!a[@"id"]){
+            Str p=str(a[@"path"]);
+            dispatch_async(work,^{
+                Dict m=importURL(file(p));
+                mainq(^{
+                    if(!m||m[@"error"]){done(m?:marsError(@"Cannot import that file."));return;}
+                    emitUI(@{@"refresh":@YES});
+                    NSMutableDictionary *b=[a mutableCopy];[b removeObjectForKey:@"path"];b[@"id"]=m[@"id"];
+                    route(op,b,^(Dict r){
+                        if(r[@"error"]||r[@"asset"]){done(r);return;}
+                        NSMutableDictionary *o=[r mutableCopy];o[@"asset"]=m[@"id"];o[@"name"]=m[@"name"];done(o);
+                    });
+                });
+            });return;
+        }
+        Dict m=media(a[@"id"]);if(!m){done(unavailable(a[@"id"]));return;}
         if([a[@"mode"]isEqual:@"index"]||[a[@"mode"]isEqual:@"speech"]){
             Dict j=startJob(a[@"mode"]);done(j);
             if([a[@"mode"]isEqual:@"speech"])transcribe(m,j);
@@ -189,7 +206,7 @@ static void route(Str op,Dict a,Reply done){
     if([op isEqual:@"compose"]){
         dispatch_async(work,^{@autoreleasepool{
             NSMutableArray *items=[NSMutableArray array];
-            for(Str k in arr(a[@"ids"])){Dict m=media(k);if(!m){done(marsError(@"Source unavailable."));return;}[items addObject:m];}
+            for(Str k in arr(a[@"ids"])){Dict m=media(k);if(!m){done(unavailable(k));return;}[items addObject:m];}
             Str mode=str(a[@"mode"]).length?a[@"mode"]:@"grid";
             if(![@[@"grid",@"split",@"diff",@"overlay"]containsObject:mode]){done(marsError(@"Unknown layout."));return;}
             Dict result=sheet(items,mode,[mode isEqual:@"split"]?2:[a[@"columns"]intValue],NO);

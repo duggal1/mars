@@ -64,11 +64,17 @@ static NSArray *queryMedia(Dict a){
     sqlite3_bind_text(s,1,str(a[@"id"]).UTF8String,-1,SQLITE_TRANSIENT);
     sqlite3_bind_text(s,2,str(a[@"query"]).UTF8String,-1,SQLITE_TRANSIENT);
     sqlite3_bind_text(s,3,str(a[@"kind"]).UTF8String,-1,SQLITE_TRANSIENT);
-    sqlite3_bind_int(s,4,bounded([a[@"limit"] intValue]?:120,1,1000));
-    sqlite3_bind_int(s,5,MAX(0,[a[@"offset"] intValue]));
-    while(sqlite3_step(s)==SQLITE_ROW){
+    // A listing skips rows whose file was deleted from Movies/Mars, so callers never pick a dead ID.
+    // Lookups by id still return the row, so deletion can drop it.
+    BOOL byID=str(a[@"id"]).length>0;
+    int limit=bounded([a[@"limit"] intValue]?:120,1,1000),offset=MAX(0,[a[@"offset"] intValue]),skipped=0;
+    sqlite3_bind_int(s,4,byID?limit:-1);
+    sqlite3_bind_int(s,5,byID?offset:0);
+    while(items.count<limit&&sqlite3_step(s)==SQLITE_ROW){
         NSMutableDictionary *r=[NSMutableDictionary dictionary];int k=0;
         for(Str col in @[@"id",@"name",@"path",@"kind"]){const char *v=(const char *)sqlite3_column_text(s,k++);r[col]=@(v?:"");}
+        if(!byID&&![fm() fileExistsAtPath:r[@"path"]])continue;
+        if(!byID&&skipped<offset){skipped++;continue;}
         r[@"created"]=@(sqlite3_column_double(s,4));r[@"bytes"]=@(sqlite3_column_int64(s,5));[items addObject:r];
     }
     sqlite3_finalize(s);return items;
@@ -77,6 +83,21 @@ static Dict media(id key){
     if(!str(key).length)return nil;
     Dict m=queryMedia(@{@"id":key,@"limit":@1}).firstObject;
     return m&&allowedFile(m[@"path"])?m:nil;
+}
+static Dict marsFail(Str code,Str msg,BOOL retry,Str action);
+// Why an ID did not resolve: never imported, or its file was deleted from Movies/Mars.
+static Dict unavailable(id key){
+    Dict row=str(key).length?queryMedia(@{@"id":key,@"limit":@1}).firstObject:nil;
+    if(row)return marsFail(@"MARS_MEDIA_MISSING",[NSString stringWithFormat:@"The file for %@ was deleted from Movies/Mars. Pass path with the original file to import it again, or call library list for current IDs.",row[@"name"]],NO,@"reimport_media");
+    return marsFail(@"MARS_MEDIA_NOT_FOUND",str(key).length?@"No library item has that ID. Call library list, or pass path with an absolute local file to import it.":@"Pass id from library list, or path with an absolute local media file.",NO,@"none");
+}
+static Dict mediaAtPath(Str p){
+    Str real=p.stringByResolvingSymlinksInPath;if(!allowedFile(real))return nil;
+    sqlite3_stmt *s=NULL;Str key=nil;
+    if(sqlite3_prepare_v2(db,"SELECT id FROM media WHERE path IN (?1,?2) ORDER BY created DESC LIMIT 1",-1,&s,NULL)!=SQLITE_OK)return nil;
+    sqlite3_bind_text(s,1,p.UTF8String,-1,SQLITE_TRANSIENT);sqlite3_bind_text(s,2,real.UTF8String,-1,SQLITE_TRANSIENT);
+    if(sqlite3_step(s)==SQLITE_ROW){const char *v=(const char *)sqlite3_column_text(s,0);if(v)key=@(v);}
+    sqlite3_finalize(s);return key?media(key):nil;
 }
 // Files go to the Trash, never straight off the disk. A row whose file is already gone is just dropped.
 static Str trashMedia(Dict m,NSURL **where){
@@ -180,10 +201,28 @@ static Dict importURL(NSURL *u){
     UTType *t=[UTType typeWithFilenameExtension:u.pathExtension];
     Str kind=[t conformsToType:UTTypeImage]?@"image":[t conformsToType:UTTypeMovie]?@"video":[t conformsToType:UTTypeAudio]?@"audio":nil;
     if(!kind)return marsError(@"Unsupported media type. Choose a local image, movie or audio file.");
+    // A file already in the library is used in place, never copied again.
+    Dict existing=mediaAtPath(u.path);if(existing)return existing;
+    // WebM, MKV, VP9 and AV1 report as movies but macOS cannot decode them. Refuse before copying,
+    // so analysis never silently returns zero frames.
+    if(![kind isEqual:@"image"]){
+        AVURLAsset *asset=[AVURLAsset URLAssetWithURL:u options:nil];
+        if(!asset.readable||![asset tracksWithMediaType:[kind isEqual:@"video"]?AVMediaTypeVideo:AVMediaTypeAudio].count)
+            return marsFail(@"MARS_UNSUPPORTED_CODEC",[NSString stringWithFormat:@"macOS cannot decode %@. Mars reads H.264, HEVC and ProRes video in MP4 or MOV, and AAC, MP3, WAV or ALAC audio. Convert it first, for example ffmpeg -i in.%@ -c:v libx264 -pix_fmt yuv420p -c:a aac out.mp4, or download with yt-dlp -S vcodec:h264,ext:mp4:m4a.",u.lastPathComponent,u.pathExtension],NO,@"convert_media");
+    }
+    NSDictionary *at=[fm() attributesOfItemAtPath:u.path error:nil];
+    Str source=[NSString stringWithFormat:@"%@|%@|%f",u.path,at[NSFileSize],[at[NSFileModificationDate]timeIntervalSince1970]];
+    static NSMutableDictionary *imported;
+    @synchronized(fm()){
+        imported=imported?:[NSMutableDictionary dictionary];
+        Dict again=imported[source]?media(imported[source]):nil;if(again)return again;
+    }
     Str dest=outputPath(u.lastPathComponent);
     NSError *e=nil;
     if(![fm() copyItemAtURL:u toURL:file(dest) error:&e])return marsError(e.localizedDescription);
-    return storeFile(dest,kind);
+    Dict stored=storeFile(dest,kind);
+    if(stored[@"id"])@synchronized(fm()){imported[source]=stored[@"id"];}
+    return stored;
 }
 #include "FrameCache.inc"
 static CGImageRef readStill(Str p,int maxSide,size_t maxPixels){
