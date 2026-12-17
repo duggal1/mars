@@ -59,6 +59,7 @@ static void validation(void){
         CHECK([call(@"record",a)[@"code"]isEqual:@"MARS_INVALID_ARGUMENT"],@"accepted %@",bad);
     }
     CHECK([call(@"capture",@{@"url":ok,@"scroll":@YES})[@"code"]isEqual:@"MARS_INVALID_ARGUMENT"],@"capture accepted scroll");
+    for(NSNumber *count in @[@0,@(-1),@1001])CHECK([call(@"capture",@{@"url":ok,@"count":count})[@"code"]isEqual:@"MARS_INVALID_ARGUMENT"],@"accepted invalid count %@",count);
     CHECK([webName(webURL(@"https://example.com/a/b?token=secret"),@"mp4")isEqual:@"example.com.mp4"],@"name leaked the path");
     clean(0);
 }
@@ -86,6 +87,18 @@ static void screenshots(void){
     CHECK([arr(shot[@"_images"])count]==1&&!item[@"thumbnail"],@"preview missing");
     CHECK([item[@"source"]hasPrefix:@"web:127.0.0.1:"],@"%@",item);
     CGImageRef image=readFrame(item,0,NULL,0);sameColor(image,1500,1500,0x2060c0,1);CGImageRelease(image);
+    Dict burst=agent(@"capture",@{@"url":local(@"static.html"),@"height":@1000,@"scale":@2,@"count":@2,@"show":@NO,@"deadline_ms":@30000});
+    NSArray *frames=arr(burst[@"items"]);
+    CHECK(frames.count==2&&[burst[@"requested"]intValue]==2&&[burst[@"partial"]isEqual:@NO]&&[burst[@"dropped"]intValue]==0,@"burst: %@",burst);
+    CHECK(![frames[0][@"id"]isEqual:frames[1][@"id"]]&&![frames[0][@"path"]isEqual:frames[1][@"path"]],@"duplicate files");
+    for(Dict f in frames){
+        CHECK([f[@"width"]intValue]==2880&&[f[@"height"]intValue]==2000&&media(f[@"id"]),@"invalid frame %@",f);
+    }
+    CHECK(arr(burst[@"_images"]).count==1,@"burst preview missing");
+    clean(0);
+    Dict shortDeadline=call(@"capture",@{@"url":local(@"static.html"),@"deadline_ms":@100});
+    CHECK([shortDeadline[@"code"]isEqual:@"MARS_CAPTURE_TIMEOUT"],@"deadline not enforced: %@",shortDeadline);
+    clean(0);
     Dict same=call(@"capture",@{@"url":local(@"static.html"),@"compare_to":item[@"id"]});
     CHECK([same[@"diff"][@"changed"]isEqual:@NO],@"%@",same[@"diff"]);
     Dict phone=arr(call(@"capture",@{@"url":local(@"dialog.html"),@"width":@390,@"height":@844})[@"items"]).firstObject;

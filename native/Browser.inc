@@ -47,7 +47,14 @@ static Dict checkWeb(Dict a,BOOL movie,NSURL **url,WebSize *size){
     if(!*url)return marsFail(@"MARS_URL_NOT_ALLOWED",@"Use a full http or https address without a user name or password.",NO,@"none");
     if(a[@"source"]||a[@"sources"])return marsFail(@"MARS_INVALID_ARGUMENT",@"Pass either url or a screen source, not both.",NO,@"none");
     if([a[@"system_audio"]boolValue])return marsFail(@"MARS_INVALID_ARGUMENT",@"Web recordings have no audio. Remove system_audio.",NO,@"none");
-    if(a[@"count"]&&[a[@"count"]intValue]!=1)return marsFail(@"MARS_INVALID_ARGUMENT",@"url captures one screenshot per call.",NO,@"none");
+    double count=a[@"count"]?[a[@"count"]doubleValue]:1;
+    if(!isfinite(count)||floor(count)!=count||count<1||count>1000||(movie&&count!=1))
+        return marsFail(@"MARS_INVALID_ARGUMENT",movie?@"Web recording does not accept a screenshot count.":@"Use count 1 to 1000 for web screenshots.",NO,@"none");
+    if(!movie&&a[@"deadline_ms"]){
+        double deadline=[a[@"deadline_ms"]doubleValue];
+        if(!isfinite(deadline)||deadline<100||deadline>300000)
+            return marsFail(@"MARS_INVALID_ARGUMENT",@"Use deadline_ms 100 to 300000.",NO,@"none");
+    }
     if(!movie&&[a[@"scroll"]boolValue])return marsFail(@"MARS_INVALID_ARGUMENT",@"scroll is only available for record.",NO,@"none");
     if(!numberIn(a,@"width",1440,320,3840,&size->width)||!numberIn(a,@"height",900,240,2160,&size->height)||!numberIn(a,@"scale",2,1,2,&size->scale))
         return marsFail(@"MARS_INVALID_ARGUMENT",@"Use width 320 to 3840, height 240 to 2160 and scale 1 or 2.",NO,@"none");
@@ -254,8 +261,9 @@ static void sweepProfiles(void){
 @property(nonatomic,copy) NSString *path;
 @property(nonatomic) WebSize size;
 @property(nonatomic) BOOL movie,scroll,loading,late,recording,finished;
-@property(nonatomic) int fps,phase,accepted,appended,written,dropped;
-@property(nonatomic) double seconds,epoch,lastTime,startedAt;
+@property(nonatomic) int fps,phase,accepted,appended,written,dropped,shotCount,shotRetries;
+@property(nonatomic) double seconds,epoch,lastTime,startedAt,shotDeadline;
+@property(nonatomic,strong) NSMutableArray<Dict> *shots;
 @end
 @implementation MarsPage
 -(int)pixelWidth{return self.size.width*self.size.scale;}
@@ -267,6 +275,16 @@ static void sweepProfiles(void){
     self.decoding=dispatch_group_create();self.decoded=[NSMutableDictionary dictionary];
     dispatch_async(self.queue,^{
         if(self.finished)return; // stopped before it started
+        if(!self.movie){
+            self.shots=[NSMutableArray array];
+            double left=self.shotDeadline-CACurrentMediaTime();
+            if(left<=0){[self fail:@"MARS_CAPTURE_TIMEOUT" message:@"Web screenshot deadline expired." retry:YES];return;}
+            __weak MarsPage *weak=self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(left*NSEC_PER_SEC)),self.queue,^{
+                MarsPage *page=weak;
+                if(page&&!page.finished)[page fail:@"MARS_CAPTURE_TIMEOUT" message:@"Web screenshot deadline expired." retry:YES];
+            });
+        }
         MarsChrome *chrome=[MarsChrome new];
         chrome.queue=self.queue;chrome.profile=profile;self.chrome=chrome;
         __weak MarsPage *weak=self;
@@ -352,16 +370,36 @@ static void sweepProfiles(void){
 #pragma mark Screenshot
 
 -(void)takeScreenshot{
+    if(self.finished)return;
+    if(CACurrentMediaTime()>=self.shotDeadline){
+        [self fail:@"MARS_CAPTURE_TIMEOUT" message:@"Web screenshot deadline expired." retry:YES];return;
+    }
     [self limit:20 code:@"MARS_CAPTURE_TIMEOUT" message:@"The page did not return a screenshot in time."];
     [self.chrome page:@"Page.captureScreenshot" params:@{@"format":@"png"} reply:^(Dict result,Str error){
-        NSData *png=error?nil:[[NSData alloc]initWithBase64EncodedString:str(result[@"data"]) options:0];
-        CGImageRef image=[self decode:png];
-        if(!image){[self fail:@"MARS_CAPTURE_FAILED" message:@"Chrome returned no usable screenshot." retry:YES];return;}
-        id thumbnail=imageThumbnail(image);
-        NSMutableDictionary *item=[saveImage(image,webName(self.url,@"webp"))mutableCopy];
-        CGImageRelease(image);
-        if(thumbnail&&!item[@"error"])item[@"thumbnail"]=thumbnail;
-        [self complete:item];
+        if(self.finished)return;
+        @autoreleasepool{
+            NSData *png=error?nil:[[NSData alloc]initWithBase64EncodedString:str(result[@"data"]) options:0];
+            CGImageRef image=[self decode:png];
+            if(!image||CGImageGetWidth(image)!=(size_t)self.pixelWidth||CGImageGetHeight(image)!=(size_t)self.pixelHeight){
+                if(image)CGImageRelease(image);
+                // Retry the individual frame, never the already-saved frames.
+                if(self.shotRetries++<2){
+                    [self limit:.15 then:^{[self takeScreenshot];}];return;
+                }
+                [self fail:@"MARS_CAPTURE_FAILED" message:@"Chrome returned no usable screenshot at the requested size." retry:YES];return;
+            }
+            id thumbnail=self.shotCount==1?imageThumbnail(image):nil;
+            NSMutableDictionary *item=[saveImage(image,webName(self.url,@"webp"))mutableCopy];
+            CGImageRelease(image);
+            if(!item||item[@"error"]){[self complete:item?:marsError(@"Screenshot could not be saved.")];return;}
+            if(thumbnail)item[@"thumbnail"]=thumbnail;
+            item[@"source"]=[@"web:" stringByAppendingString:webHost(self.url)];
+            if(self.late)item[@"load"]=@"timed_out";
+            [self.shots addObject:item];self.shotRetries=0;
+            if(self.shots.count>=(NSUInteger)self.shotCount){[self complete:@{}];return;}
+            // A new CDP request samples the live page; identical static frames still get unique files.
+            [self limit:1./60 then:^{[self takeScreenshot];}];
+        }
     }];
 }
 -(CGImageRef)decode:(NSData *)data{
@@ -522,8 +560,12 @@ static void sweepProfiles(void){
         item[@"source"]=[@"web:" stringByAppendingString:webHost(self.url)];
         if(self.late)item[@"load"]=@"timed_out";
     }
+    if(!self.movie&&self.shots.count){
+        NSMutableDictionary *batch=[@{@"items":[self.shots copy],@"requested":@(self.shotCount),@"partial":@(self.shots.count<(NSUInteger)self.shotCount),@"dropped":@(self.shotCount-self.shots.count),@"errors":item[@"error"]?@[item]:@[]}mutableCopy];
+        item=batch;
+    }
     Reply result=self.result;self.result=nil;
-    result(item);
+    if(result)result(item);
 }
 @end
 
@@ -552,16 +594,29 @@ static void captureWeb(Dict a,BOOL movie,Reply done){
     page.url=url;page.size=size;page.movie=movie;page.scroll=[a[@"scroll"]boolValue];
     page.seconds=bounded([a[@"seconds"]doubleValue]?:4,.1,3600);
     page.fps=bounded([a[@"fps"]intValue]?:60,1,60);
+    page.shotCount=movie?1:(a[@"count"]?[a[@"count"]intValue]:1);
+    page.shotDeadline=CACurrentMediaTime()+(a[@"deadline_ms"]?[a[@"deadline_ms"]doubleValue]/1000.:MIN(300.,MAX(60.,page.shotCount*.5)));
     page.result=^(Dict item){mainq(^{
         activePage=nil;[recorders removeObjectForKey:key];reservation-=estimate;
         if(item[@"error"]){finish(job,item);if(!movie)done(item);return;}
-        NSMutableDictionary *saved=[item mutableCopy];[saved removeObjectForKey:@"thumbnail"];
-        NSMutableDictionary *out=[@{@"items":@[saved],@"requested":@1,@"partial":@NO,@"errors":@[],@"dropped":item[@"dropped"]?:@0}mutableCopy];
+        NSArray *captured=movie?@[item]:arr(item[@"items"]);
+        NSMutableArray *saved=[NSMutableArray arrayWithCapacity:captured.count];
+        for(Dict frame in captured){NSMutableDictionary *row=[frame mutableCopy];[row removeObjectForKey:@"thumbnail"];[saved addObject:row];}
+        if(!saved.count){Dict failure=marsError(@"No screenshots were saved.");finish(job,failure);if(!movie)done(failure);return;}
+        NSMutableDictionary *out=[@{@"items":saved,@"requested":item[@"requested"]?:@1,@"partial":item[@"partial"]?:@NO,@"errors":item[@"errors"]?:@[],@"dropped":item[@"dropped"]?:@0}mutableCopy];
         finish(job,[out copy]);
-        if(show(a))present(saved,movie,0);
+        if(show(a))present(saved.firstObject,movie,0);
         if(movie)return;
         dispatch_async(work,^{
-            if(![a[@"preview"]isEqual:@NO])[out addEntriesFromDictionary:sheet(@[item],@"grid",0,YES)];
+            if(![a[@"preview"]isEqual:@NO]){
+                // Bound preview work for very large bursts; every original remains available by ID.
+                NSUInteger count=MIN(captured.count,64);
+                Dict preview=sheet([captured subarrayWithRange:NSMakeRange(0,count)],@"grid",0,YES);
+                if(arr(preview[@"_images"]).count&&[arr(preview[@"_images"]).firstObject length]){
+                    out[@"_images"]=preview[@"_images"];
+                    if(count<captured.count)out[@"preview_count"]=@(count);
+                }else out[@"preview_error"]=preview[@"error"]?:@"Preview encoding failed. Saved screenshots are available by ID.";
+            }
             done(out);
         });
     });};

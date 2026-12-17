@@ -37,7 +37,7 @@ Pass `url` to `record` or `capture`. Mars loads the page in its own headless Chr
 - **Needs** Google Chrome on the Mac, and **Headless web recording** switched on for the agent in **Agents**.
 - **Defaults** to 1440 × 900 at Retina density. Set `width`, `height` and `scale` for other layouts.
 - **Private.** Each job gets a temporary profile that is deleted afterwards, so pages appear logged out. Only `http` and `https` addresses work, including localhost. Downloads are blocked.
-- **Limits.** One web job runs at a time. There is no page audio yet, and some sites block headless browsers.
+- **Limits.** One web job runs at a time. `capture` accepts `count` from 1 to 1,000 and reuses one hidden page for the burst. `deadline_ms` includes startup, loading and capture; completed frames are returned even if a later frame fails. There is no page audio yet, and some sites block headless browsers.
 
 Connecting an agent also installs a hook that stops shell commands which would open, scroll or type into your browser. It prevents mistakes. It is not a security boundary.
 

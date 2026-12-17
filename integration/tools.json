@@ -1,7 +1,7 @@
 [
   {
     "name": "capture",
-    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source. Afterwards call rename with a short, clear name.",
+    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source, including hidden web pages (1–1000). A burst can return partial results with saved IDs and errors. Afterwards call rename with a short, clear name.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -34,12 +34,8 @@
           "type": "string",
           "description": "Previous image ID for one screenshot. Saves the full image and returns diff.changed, changed pixel count and native bounds. Only changed regions get a preview. Requires media_library and image_compose."
         },
-        "count": {
-          "type": "integer"
-        },
-        "deadline_ms": {
-          "type": "integer"
-        },
+        "count":{"type":"integer","description":"Number of successive frames per source, 1 to 1000. URL bursts reuse one hidden browser. compare_to requires one frame."},
+        "deadline_ms":{"type":"integer","description":"Capture deadline in milliseconds (100 to 300000). Web deadline includes browser startup and page loading."},
         "show": {
           "type": "boolean"
         },
