@@ -7,7 +7,8 @@ USE MARS ONLY for anything the Mars MCP server can do. It is authorized once by 
 Web pages (always headless):
 - For any website or local web app, call record or capture with url. Mars loads it in its own hidden browser. Example: record {"url":"https://example.com","seconds":20,"scroll":true}, then poll job.
 - Never open a site in the user's browser to capture it. Never activate, scroll, click or type in their apps. They are working.
-- If it fails, report the error. Never fall back to the visible screen. MARS_WEB_BUSY means one web capture is already running: wait and retry.
+- Web captures run in parallel: call as many as you need at once. They accept count, interval_ms (frames of one page load), color_scheme (light or dark) and scroll_to (a CSS selector, or a #anchor in the url).
+- If Mars returns a retryable error three times in a row, take that screenshot with a headless tool that never shows a window (headless Chrome or Playwright), then go back to Mars. Never fall back to the visible screen or the user's browser.
 - The hidden browser has no logins and records no audio. Say so if a page needs either. Default 1440 x 900 at scale 2; set width and height for phone layouts.
 - A hook blocks shell commands that would take over the user's browser. Prefix one with MARS_VISIBLE=1 only when the user explicitly asked to see something open.
 

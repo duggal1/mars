@@ -361,7 +361,11 @@ static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
         }else [decoded addObject:NSNull.null];
         w=MAX(w,(int)CGImageGetWidth(im));h=MAX(h,(int)CGImageGetHeight(im));CGImageRelease(im);
     }}
-    CGContextRef c=canvas(w*cols,h*rows);if(!c)return marsError(@"Grid exceeds WebP or memory limits. Split into smaller groups.");
+    // Large grids shrink every tile to fit WebP (16383 px a side) and the memory cap, instead of failing.
+    double s=MIN(1.,MIN(16383./MAX(1,w*cols),16383./MAX(1,h*rows)));
+    s=MIN(s,sqrt(85000000./MAX(1.,(double)w*cols*h*rows)));
+    int sw=MAX(1,(int)floor(w*s)),sh=MAX(1,(int)floor(h*s));
+    CGContextRef c=canvas((size_t)sw*cols,(size_t)sh*rows);if(!c)return marsError(@"Grid exceeds WebP or memory limits. Split into smaller groups.");
     int i=0;
     for(Dict item in items){@autoreleasepool{
         CGImageRef im=decoded[i]!=NSNull.null?CGImageRetain((__bridge CGImageRef)decoded[i]):readFrame(item,0,NULL,cap);
@@ -370,7 +374,9 @@ static Dict sheet(NSArray *items,Str mode,int columns,BOOL preview){
             if([mode isEqual:@"diff"])CGContextSetBlendMode(c,kCGBlendModeDifference);
             else CGContextSetAlpha(c,.5);
         }
-        CGContextDrawImage(c,CGRectMake(pair?0:(i%cols)*w,h*rows-(pair?0:(i/cols)*h)-CGImageGetHeight(im),CGImageGetWidth(im),CGImageGetHeight(im)),im);
+        CGContextSetInterpolationQuality(c,kCGInterpolationHigh);
+        double iw=CGImageGetWidth(im)*s,ih=CGImageGetHeight(im)*s;
+        CGContextDrawImage(c,CGRectMake(pair?0:(i%cols)*sw,sh*rows-(pair?0:(i/cols)*sh)-ih,iw,ih),im);
         CGImageRelease(im);i++;
     }}
     if(preview){

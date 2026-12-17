@@ -37,6 +37,8 @@ fn reply(msg:&V,client:&str,token:&str,tools:&V)->Option<V>{
                 };
                 if !good{return err(-32602,&format!("Invalid argument: {key}"))}
             }
+            // Agents work headlessly: Mars appears only when present is called or show:true is passed.
+            if name!="present"&&args.get("show").is_none()&&spec["inputSchema"]["properties"].get("show").is_some(){args["show"]=json!(false);}
             if !args["request_id"].is_string(){args["request_id"]=json!(format!("{}-{}",std::process::id(),id));}
             let mut data=rpc(&json!({"op":name,"args":args,"client":client,"token":token})).unwrap_or_else(|e|fail(if e.contains("start within"){"MARS_APP_STARTUP_TIMEOUT"}else{"MARS_IPC_ERROR"},&e,true));
             let mut blocks=Vec::new();
@@ -87,15 +89,11 @@ pub fn listen(client:&str)->Result<()>{
         let response=match message{
             Ok(msg) if msg["method"]=="tools/call"=>{
                 inflight.retain(|task|!task.is_finished());
-                if inflight.len()>=16{
-                    Some(json!({"jsonrpc":"2.0","id":msg["id"],"error":{"code":-32000,"message":"16 calls in flight. Batch sources or retry."}}))
-                }else{
-                    let tools=tools.clone();let token=token.clone();
-                    inflight.push(thread::spawn(move||{
-                        if let Some(v)=reply(&msg,client,&token,&tools){emit!("{v}")}
-                    }));
-                    None
-                }
+                let tools=tools.clone();let token=token.clone();
+                inflight.push(thread::spawn(move||{
+                    if let Some(v)=reply(&msg,client,&token,&tools){emit!("{v}")}
+                }));
+                None
             }
             Ok(msg)=>reply(&msg,client,&token,&tools),
             Err(_)=>Some(json!({"id":null,"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"}}))

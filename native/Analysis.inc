@@ -234,7 +234,8 @@ static void finishSpeech(Dict j,Dict result){
 }
 static void transcribe(Dict m,Dict j){
     Str key=j[@"id"];
-    if(speechTasks.count){finish(j,marsError(@"Speech recognition is busy. Retry after the current job."));return;}
+    // One transcription at a time; later requests wait their turn instead of failing.
+    if(speechTasks.count){later(.5,^{transcribe(m,j);});return;}
     speechTasks[key]=NSNull.null;
     dispatch_async(scans,^{@autoreleasepool{
         AVAssetReader *reader=speechReader([AVURLAsset URLAssetWithURL:file(m[@"path"]) options:nil]);

@@ -93,6 +93,11 @@ fn installed(verb:&str,input:&[u8])->Result<Vec<u8>>{
     }
     Err(last)
 }
+// True while a Mars app process (not a stdio client) is alive. Its socket may just be busy or not ready yet.
+fn running()->bool{
+    if std::env::var_os("MARS_IPC_DIR").is_some(){return false}
+    Command::new("/usr/bin/pgrep").args(["-qf","Mars\\.app/Contents/MacOS/mars( headless| gui)?$"]).status().is_ok_and(|s|s.success())
+}
 fn rpc(v:&V)->Result<V>{
     if stale(){
         let out=installed("relay",v.to_string().as_bytes())?;
@@ -124,7 +129,8 @@ fn rpc(v:&V)->Result<V>{
             }
             // A Mars that was replaced quits when it sees this connection, then the loop starts the installed one.
             other=true;
-        }else if attempt%60==0{
+        }else if attempt%60==0&&!running(){
+            // Never `open` a Mars that is already running: macOS turns that into a reopen, which shows its window.
             problem=launch(true).err();
         }
         thread::sleep(Duration::from_millis(50))
@@ -170,9 +176,6 @@ fn app()->Result<()>{
     let listener=UnixListener::bind(&path).map_err(|e|e.to_string())?;
     thread::spawn(move ||{
         for mut s in listener.incoming().flatten(){
-            if ACTIVE.load(Ordering::Relaxed)>=128{
-                let _=s.write_all(br#"{"error":"Too many requests. Retry shortly."}"#); continue
-            }
             ACTIVE.fetch_add(1,Ordering::Relaxed);
             thread::spawn(move||{serve(s);ACTIVE.fetch_sub(1,Ordering::Relaxed);});
         }

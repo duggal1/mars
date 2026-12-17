@@ -34,14 +34,37 @@
           "type": "string",
           "description": "Previous image ID for one screenshot. Saves the full image and returns diff.changed, changed pixel count and native bounds. Only changed regions get a preview. Requires media_library and image_compose."
         },
-        "count":{"type":"integer","description":"Number of successive frames per source, 1 to 1000. URL bursts reuse one hidden browser. compare_to requires one frame."},
-        "deadline_ms":{"type":"integer","description":"Capture deadline in milliseconds (100 to 300000). Web deadline includes browser startup and page loading."},
+        "count": {
+          "type": "integer",
+          "description": "Number of successive frames per source, 1 to 1000. URL bursts reuse one hidden browser. compare_to requires one frame."
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "description": "Capture deadline in milliseconds (100 to 300000). Web deadline includes browser startup and page loading."
+        },
         "show": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Open the result in Mars. Default false: agents stay headless. Pass true only when the user asks to see it."
         },
         "request_id": {
           "type": "string",
           "description": "Optional stable retry key"
+        },
+        "color_scheme": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "description": "With url, emulate the light or dark colour scheme."
+        },
+        "scroll_to": {
+          "type": "string",
+          "description": "With url, a CSS selector such as #pricing to scroll into view before capturing. A #anchor in the url also works."
+        },
+        "interval_ms": {
+          "type": "integer",
+          "description": "With url and count above 1, milliseconds between frames of the same page load (0 to 60000). Default as fast as possible, up to 60 fps."
         }
       },
       "additionalProperties": false
@@ -92,7 +115,8 @@
           "type": "boolean"
         },
         "show": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Open the result in Mars. Default false: agents stay headless. Pass true only when the user asks to see it."
         },
         "request_id": {
           "type": "string",
@@ -101,6 +125,18 @@
         "visible": {
           "type": "boolean",
           "description": "Only when the user asked to record their own browser window."
+        },
+        "color_scheme": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "description": "With url, emulate the light or dark colour scheme."
+        },
+        "scroll_to": {
+          "type": "string",
+          "description": "With url, a CSS selector such as #pricing to scroll into view before capturing. A #anchor in the url also works."
         }
       },
       "additionalProperties": false
@@ -299,7 +335,8 @@
           "type": "integer"
         },
         "show": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Open the result in Mars. Default false: agents stay headless. Pass true only when the user asks to see it."
         },
         "request_id": {
           "type": "string",

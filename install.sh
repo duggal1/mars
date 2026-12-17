@@ -37,6 +37,8 @@ next="$dest.new.$$"
 ditto build/Mars.app "$next"
 if [[ -e "$dest" ]];then mv "$dest" "$HOME/Applications/Mars.previous-$(date +%s).app";fi
 mv "$next" "$dest"
+# Refresh Launch Services so the first launch already uses this Info.plist (LSUIElement: no Dock icon).
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dest" >/dev/null 2>&1 || true
 # Quit only the Mars window process. Open agent sessions pass their next call to the new app by themselves.
 if pgrep -f 'Mars\.app/Contents/MacOS/mars( headless)?$' >/dev/null;then
   pkill -f 'Mars\.app/Contents/MacOS/mars( headless)?$' || true

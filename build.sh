@@ -61,7 +61,8 @@ brand codex codex Codex
 brand claude claudecode Claude
 plutil -lint "$app/Contents/Info.plist"
 ident="${MARS_IDENTITY:-}"
-if [[ -z "$ident" ]]; then ids=$(security find-identity -p codesigning || true); if [[ "$ids" == *"Mars Local Development"* ]]; then ident="Mars Local Development"; fi; fi
+# Keep one signer across builds so macOS keeps the Screen Recording grant.
+if [[ -z "$ident" ]]; then ids=$(security find-identity -p codesigning || true); for n in "Mars Release Signing" "Mars Local Development"; do if [[ "$ids" == *"\"$n\""* ]]; then ident="$n";break;fi;done; fi
 codesign --force --sign "${ident:--}" "$app"
 codesign --verify --strict "$app"
 bytes=$(stat -f '%z' "$exe")

@@ -3,7 +3,7 @@
 // The browser is controlled over an inherited pipe pair. It never opens a debugging port.
 static Dict marsFail(Str code,Str msg,BOOL retry,Str action);
 
-static const double PageLoadLimit=20,PageSettle=1,ScrollSpeed=500;
+static const double PageLoadLimit=30,PageSettle=1,ScrollSpeed=500;
 static const size_t MaxMessage=192<<20;
 
 typedef struct {int width,height,scale;} WebSize;
@@ -261,9 +261,11 @@ static void sweepProfiles(void){
 @property(nonatomic,copy) NSString *path;
 @property(nonatomic) WebSize size;
 @property(nonatomic) BOOL movie,scroll,loading,late,recording,finished;
-@property(nonatomic) int fps,phase,accepted,appended,written,dropped,shotCount,shotRetries;
+@property(nonatomic) int shotSeq,loadChecks,fps,phase,accepted,appended,written,dropped,shotCount,shotRetries;
 @property(nonatomic) double seconds,epoch,lastTime,startedAt,shotDeadline;
 @property(nonatomic,strong) NSMutableArray<Dict> *shots;
+@property(nonatomic,copy) NSString *scheme,*target;
+@property(nonatomic) double interval;
 @end
 @implementation MarsPage
 -(int)pixelWidth{return self.size.width*self.size.scale;}
@@ -293,7 +295,7 @@ static void sweepProfiles(void){
         if(![chrome launch:binary size:self.size]){
             [self fail:@"MARS_BROWSER_UNAVAILABLE" message:@"Google Chrome could not start in the background." retry:YES];return;
         }
-        [self limit:15 code:@"MARS_BROWSER_UNAVAILABLE" message:@"Google Chrome did not respond in the background."];
+        [self limit:45 code:@"MARS_BROWSER_UNAVAILABLE" message:@"Google Chrome did not respond in the background."];
         [self open];
     });
 }
@@ -329,8 +331,9 @@ static void sweepProfiles(void){
             if(problem){[self fail:@"MARS_BROWSER_UNAVAILABLE" message:@"Chrome could not attach to the hidden page." retry:YES];return;}
             chrome.session=str(attached[@"sessionId"]);
             // Scale factor 0 keeps the launch flag's value. Overriding it here would return frames at 1x.
-            NSArray *setup=@[@[@"Page.enable",@{}],@[@"Inspector.enable",@{}],
-                @[@"Emulation.setDeviceMetricsOverride",@{@"width":@(self.size.width),@"height":@(self.size.height),@"deviceScaleFactor":@0,@"mobile":@NO}]];
+            NSMutableArray *setup=[@[@[@"Page.enable",@{}],@[@"Inspector.enable",@{}],
+                @[@"Emulation.setDeviceMetricsOverride",@{@"width":@(self.size.width),@"height":@(self.size.height),@"deviceScaleFactor":@0,@"mobile":@NO}]]mutableCopy];
+            if(self.scheme.length)[setup addObject:@[@"Emulation.setEmulatedMedia",@{@"features":@[@{@"name":@"prefers-color-scheme",@"value":self.scheme}]}]];
             [self run:setup then:^{[self navigate];}];
         }];
     }];
@@ -344,20 +347,34 @@ static void sweepProfiles(void){
     }];
 }
 // Slow trackers can hold back the load event after the page itself is ready.
+// Under heavy load (many hidden browsers at once) a page gets several more chances before it fails.
 -(void)loadExpired{
-    [self limit:5 code:@"MARS_PAGE_LOAD_FAILED" message:@"The page did not load in time."];
+    int tries=++self.loadChecks;
+    [self limit:10 then:^{if(tries<4)[self loadExpired];else [self fail:@"MARS_PAGE_LOAD_FAILED" message:@"The page did not load in time." retry:YES];}];
     Dict check=@{@"expression":@"location.href!=='about:blank'&&document.readyState!=='loading'&&!!document.body&&document.body.childElementCount>0",@"returnByValue":@YES};
     [self.chrome page:@"Runtime.evaluate" params:check reply:^(Dict result,Str error){
         if(!self.loading)return;
         Dict value=result[@"result"];
-        if(error||![value[@"value"]isEqual:@YES]){[self fail:@"MARS_PAGE_LOAD_FAILED" message:@"The page did not load in time." retry:YES];return;}
+        if(error||![value[@"value"]isEqual:@YES]){
+            if(tries<4){[self limit:5 then:^{[self loadExpired];}];return;}
+            [self fail:@"MARS_PAGE_LOAD_FAILED" message:@"The page did not load in time." retry:YES];return;
+        }
         self.late=YES;[self loaded];
     }];
 }
 -(void)loaded{
     if(!self.loading)return;
     self.loading=NO;
-    [self limit:PageSettle then:^{if(self.movie)[self startRecording];else [self takeScreenshot];}];
+    dispatch_block_t go=^{[self limit:PageSettle then:^{if(self.movie)[self startRecording];else [self takeScreenshot];}];};
+    if(!self.target.length){go();return;}
+    // Bring a section into view first. A selector that matches nothing leaves the page at the top.
+    Str js=[NSString stringWithFormat:@"(()=>{try{const e=document.querySelector(%@);if(e){e.scrollIntoView({block:'start',behavior:'instant'});return true}}catch(_){}return false})()",
+        [[NSString alloc]initWithData:json(@[self.target]) encoding:NSUTF8StringEncoding]];
+    js=[js stringByReplacingOccurrencesOfString:@"querySelector([" withString:@"querySelector(...["];
+    [self limit:10 then:go];
+    [self.chrome page:@"Runtime.evaluate" params:@{@"expression":js,@"returnByValue":@YES} reply:^(Dict result,Str error){
+        if(!self.finished)go();
+    }];
 }
 -(void)event:(Str)method params:(Dict)params{
     if(self.finished)return;
@@ -374,9 +391,14 @@ static void sweepProfiles(void){
     if(CACurrentMediaTime()>=self.shotDeadline){
         [self fail:@"MARS_CAPTURE_TIMEOUT" message:@"Web screenshot deadline expired." retry:YES];return;
     }
-    [self limit:20 code:@"MARS_CAPTURE_TIMEOUT" message:@"The page did not return a screenshot in time."];
+    // A busy machine can stall one screenshot. Ask again before giving up.
+    [self limit:30 then:^{
+        if(self.shotRetries++<2)[self takeScreenshot];
+        else [self fail:@"MARS_CAPTURE_TIMEOUT" message:@"The page did not return a screenshot in time." retry:YES];
+    }];
+    int request=++self.shotSeq;
     [self.chrome page:@"Page.captureScreenshot" params:@{@"format":@"png"} reply:^(Dict result,Str error){
-        if(self.finished)return;
+        if(self.finished||request!=self.shotSeq)return; // a retry superseded this request
         @autoreleasepool{
             NSData *png=error?nil:[[NSData alloc]initWithBase64EncodedString:str(result[@"data"]) options:0];
             CGImageRef image=[self decode:png];
@@ -398,7 +420,7 @@ static void sweepProfiles(void){
             [self.shots addObject:item];self.shotRetries=0;
             if(self.shots.count>=(NSUInteger)self.shotCount){[self complete:@{}];return;}
             // A new CDP request samples the live page; identical static frames still get unique files.
-            [self limit:1./60 then:^{[self takeScreenshot];}];
+            [self limit:MAX(1./60,self.interval) then:^{[self takeScreenshot];}];
         }
     }];
 }
@@ -542,7 +564,8 @@ static void sweepProfiles(void){
     dispatch_async(self.queue,^{
         if(self.finished)return;
         if(self.recording)[self finishRecording:bounded(CACurrentMediaTime()-self.startedAt,.05,self.seconds)];
-        else if(!self.written)[self fail:@"MARS_CANCELLED" message:@"Stopped before the page was ready." retry:NO];
+        // Stopped while the page is still loading: keep a one second clip once it is ready rather than failing.
+        else if(!self.written)self.seconds=MIN(self.seconds,1);
     });
 }
 -(void)fail:(Str)code message:(Str)message retry:(BOOL)retry{
@@ -570,10 +593,11 @@ static void sweepProfiles(void){
 @end
 
 // Mars is quitting. Wait for the hidden browser so it leaves nothing behind.
-static MarsPage *activePage;
+// Each web capture runs in its own hidden browser, so calls never wait on or reject each other.
+static NSMutableSet<MarsPage *> *activePages;
 static void closeBrowser(void){
-    MarsPage *page=activePage;
-    if(page.queue)dispatch_sync(page.queue,^{[page fail:@"MARS_CANCELLED" message:@"Mars quit." retry:YES];});
+    for(MarsPage *page in [activePages copy])
+        if(page.queue)dispatch_sync(page.queue,^{[page fail:@"MARS_CANCELLED" message:@"Mars quit." retry:YES];});
 }
 
 static void captureWeb(Dict a,BOOL movie,Reply done){
@@ -582,22 +606,18 @@ static void captureWeb(Dict a,BOOL movie,Reply done){
     if(invalid){done(invalid);return;}
     Str binary=chromePath();
     if(!binary){done(marsFail(@"MARS_BROWSER_UNAVAILABLE",@"Install Google Chrome to capture web pages in the background.",NO,@"install_google_chrome"));return;}
-    if(activePage){done(marsFail(@"MARS_WEB_BUSY",@"Another web capture is running. Retry when it finishes.",YES,@"none"));return;}
-    // A busy page uses about a gigabyte across Chrome's processes, plus the frames in flight.
-    int64_t pixels=(int64_t)size.width*size.height*size.scale*size.scale,estimate=(1LL<<30)+pixels*4*8;
-    if(estimate+reservation>(int64_t)(NSProcessInfo.processInfo.physicalMemory/4)){
-        done(marsFail(@"MARS_MEMORY_BUDGET",@"Not enough memory for this page now. Use a smaller size or wait for other recordings.",YES,@"none"));return;
-    }
-    reservation+=estimate;
+    if(!activePages)activePages=[NSMutableSet set];
     Dict job=startJob(movie?@"record":@"capture");Str key=job[@"id"];
-    MarsPage *page=[MarsPage new];activePage=page;recorders[key]=@[page];
-    page.url=url;page.size=size;page.movie=movie;page.scroll=[a[@"scroll"]boolValue];
+    MarsPage *page=[MarsPage new];[activePages addObject:page];recorders[key]=@[page];
+    page.url=url;page.size=size;
+    Str scheme=str(a[@"color_scheme"]).lowercaseString;page.scheme=[@[@"light",@"dark"]containsObject:scheme]?scheme:nil;
+    page.target=str(a[@"scroll_to"]);page.interval=bounded([a[@"interval_ms"]doubleValue]/1000.,0,60);page.movie=movie;page.scroll=[a[@"scroll"]boolValue];
     page.seconds=bounded([a[@"seconds"]doubleValue]?:4,.1,3600);
     page.fps=bounded([a[@"fps"]intValue]?:60,1,60);
     page.shotCount=movie?1:(a[@"count"]?[a[@"count"]intValue]:1);
-    page.shotDeadline=CACurrentMediaTime()+(a[@"deadline_ms"]?[a[@"deadline_ms"]doubleValue]/1000.:MIN(300.,MAX(60.,page.shotCount*.5)));
+    page.shotDeadline=CACurrentMediaTime()+(a[@"deadline_ms"]?[a[@"deadline_ms"]doubleValue]/1000.:MIN(300.,MAX(180.,page.shotCount*(2+page.interval))));
     page.result=^(Dict item){mainq(^{
-        activePage=nil;[recorders removeObjectForKey:key];reservation-=estimate;
+        [activePages removeObject:page];[recorders removeObjectForKey:key];
         if(item[@"error"]){finish(job,item);if(!movie)done(item);return;}
         NSArray *captured=movie?@[item]:arr(item[@"items"]);
         NSMutableArray *saved=[NSMutableArray arrayWithCapacity:captured.count];
