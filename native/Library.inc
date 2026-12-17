@@ -219,7 +219,7 @@ static Dict importURL(NSURL *u){
     }
     Str dest=outputPath(u.lastPathComponent);
     NSError *e=nil;
-    if(![fm() copyItemAtURL:u toURL:file(dest) error:&e])return marsError(e.localizedDescription);
+    if(![fm() copyItemAtURL:u toURL:file(dest) error:&e]){releasePath(dest);return marsError(e.localizedDescription);}
     Dict stored=storeFile(dest,kind);
     if(stored[@"id"])@synchronized(fm()){imported[source]=stored[@"id"];}
     return stored;
@@ -276,8 +276,10 @@ static NSData *jpeg(CGImageRef im,int limit){
     CGContextRef c=canvas(x,y);if(!c)return nil;
     CGContextSetInterpolationQuality(c,kCGInterpolationHigh);CGContextDrawImage(c,CGRectMake(0,0,x,y),im);
     CGImageRef small=CGBitmapContextCreateImage(c);CGContextRelease(c);
+    if(!small)return nil;
     NSMutableData *data=[NSMutableData data];
     CGImageDestinationRef dst=CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data,CFSTR("public.jpeg"),1,NULL);
+    if(!dst){CGImageRelease(small);return nil;}
     CGImageDestinationAddImage(dst,small,(__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageDestinationLossyCompressionQuality:@.92});
     BOOL ok=CGImageDestinationFinalize(dst);CFRelease(dst);CGImageRelease(small);
     return ok?data:nil;
@@ -294,7 +296,7 @@ static Dict saveWebP(WebPPicture *pic,Str name){
     Str path=outputPath(name);
     NSData *d=[NSData dataWithBytesNoCopy:wr.mem length:wr.size freeWhenDone:NO];
     BOOL wrote=[d writeToFile:path atomically:YES];WebPMemoryWriterClear(&wr);
-    if(!wrote)return marsError(@"Could not save WebP. Check free space.");
+    if(!wrote){releasePath(path);return marsError(@"Could not save WebP. Check free space.");}
     NSMutableDictionary *r=[storeFile(path,@"image")mutableCopy];r[@"width"]=@(w);r[@"height"]=@(h);return r;
 }
 static Dict saveCanvas(CGContextRef c,Str name){
