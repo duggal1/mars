@@ -178,6 +178,7 @@ static void route(Str op,Dict a,Reply done){
         done(j);return;
     }
     if([op isEqual:@"inspect"]){
+        if(str(a[@"id"]).length&&str(a[@"path"]).length){done(marsFail(@"MARS_INVALID_ARGUMENT",@"Pass id or path, not both.",NO,@"none"));return;}
         // A local path is imported headlessly: no window, no focus change. The reply carries
         // the new library ID as asset so later calls can pass id instead.
         if(str(a[@"path"]).length&&!a[@"id"]){
@@ -200,7 +201,16 @@ static void route(Str op,Dict a,Reply done){
             Dict j=startJob(a[@"mode"]);done(j);
             if([a[@"mode"]isEqual:@"speech"])transcribe(m,j);
             else dispatch_async(scans,^{@autoreleasepool{finish(j,indexMedia(m,j[@"id"]));}});
-        }else dispatch_async(work,^{@autoreleasepool{done(readEvidence(m,a));}});
+        }else dispatch_async(work,^{@autoreleasepool{
+            Dict result=readEvidence(m,a);
+            // Renaming moves the file but preserves the library ID. Resolve that ID again
+            // only on failure, so successful inspections keep their existing fast path.
+            if(result[@"error"]){
+                Dict current=media(m[@"id"]);
+                if(current&&![current[@"path"]isEqual:m[@"path"]])result=readEvidence(current,a);
+            }
+            done(result);
+        }});
         return;
     }
     if([op isEqual:@"compose"]){
