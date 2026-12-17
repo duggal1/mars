@@ -105,12 +105,33 @@ static Dict indexMedia(Dict m,Str key){
 static NSArray *page(NSArray *values,NSUInteger offset,NSUInteger count){
     offset=MIN(values.count,offset);return [values subarrayWithRange:NSMakeRange(offset,MIN(count,values.count-offset))];
 }
+// Keep exact reads as the fast path. Some media has gaps or a final timestamp
+// equal to the duration; return a nearby decoded frame only with its actual time.
+static CGImageRef inspectionFrame(Dict m,double time,double *actual){
+    CGImageRef im=readFrame(m,time,actual,0);
+    if(im||![m[@"kind"]isEqual:@"video"]||!allowedFile(m[@"path"]))return im;
+    AVURLAsset *asset=[AVURLAsset URLAssetWithURL:file(m[@"path"]) options:nil];
+    double duration=CMTimeGetSeconds(asset.duration);
+    if(!isfinite(duration)||duration<=0||time>duration+.001)return NULL;
+    AVAssetImageGenerator *g=[AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
+    g.appliesPreferredTrackTransform=YES;
+    g.requestedTimeToleranceBefore=CMTimeMakeWithSeconds(.1,60000);
+    g.requestedTimeToleranceAfter=CMTimeMakeWithSeconds(.1,60000);
+    CMTime out=kCMTimeInvalid;
+    im=[g copyCGImageAtTime:CMTimeMakeWithSeconds(MIN(time,MAX(0,duration-1./60000)),60000) actualTime:&out error:nil];
+    if(im){
+        double t=CMTimeGetSeconds(out);
+        if(!isfinite(t)||fabs(t-time)>.101){CGImageRelease(im);return NULL;}
+        *actual=t;
+    }
+    return im;
+}
 static Dict readEvidence(Dict m,Dict a){
-    Str mode=a[@"mode"];
+    Str mode=str(a[@"mode"]).length?a[@"mode"]:@"frame";
     if([mode isEqual:@"audio"])return audioExcerpt(m,a);
     if([mode isEqual:@"timeline"]||[mode isEqual:@"overview"]||[mode isEqual:@"change"]){
         Dict ix=parse([NSData dataWithContentsOfFile:join(cache,m[@"id"])]);
-        if(!ix)return marsError(@"Run Index first.");
+        if(![ix isKindOfClass:NSDictionary.class])return marsFail(@"MARS_INDEX_REQUIRED",@"Run inspect with mode index and wait for its job to finish first.",NO,@"index_media");
         NSArray *all=arr(ix[@"events"]);
         if([mode isEqual:@"change"]){
             Dict peak=[all sortedArrayUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"score" ascending:NO]]].firstObject;
@@ -138,6 +159,7 @@ static Dict readEvidence(Dict m,Dict a){
         if(!all.count)return marsError(@"No video frames available.");
         int n=MIN((int)all.count,(int)bounded([a[@"limit"]intValue]?:12,1,20));
         int cols=MIN(4,n),rows=(n+cols-1)/cols;CGContextRef c=canvas(cols*420,rows*240);
+        if(!c)return marsFail(@"MARS_PREVIEW_FAILED",@"Could not allocate the overview image. Try a smaller limit.",YES,@"retry");
         NSMutableArray *times=[NSMutableArray array];
         for(int i=0;i<n;i++){@autoreleasepool{
             NSArray *bin=page(all,i*all.count/n,(i+1)*all.count/n-i*all.count/n);
@@ -149,9 +171,20 @@ static Dict readEvidence(Dict m,Dict a){
             CGContextDrawImage(c,CGRectMake(i%cols*420+(420-w*s)/2,(rows-i/cols-1)*240+(240-h*s)/2,w*s,h*s),im);
             [times addObject:@(actual)];CGImageRelease(im);
         }}
-        CGImageRef im=CGBitmapContextCreateImage(c);CGContextRelease(c);NSData *d=jpeg(im,1800);CGImageRelease(im);
-        return @{@"times_by_row":times,@"columns":@(cols),@"_images":@[[d base64EncodedStringWithOptions:0]?:@""]};
+        if(![times filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id item,NSDictionary *bindings){return item!=NSNull.null;}]].count){CGContextRelease(c);return marsError(@"No overview frames could be decoded.");}
+        CGImageRef im=CGBitmapContextCreateImage(c);CGContextRelease(c);
+        NSData *d=im?jpeg(im,1800):nil;if(im)CGImageRelease(im);
+        if(!d.length)return marsFail(@"MARS_PREVIEW_FAILED",@"Could not encode the overview image.",YES,@"retry");
+        return @{@"times_by_row":times,@"columns":@(cols),@"_images":@[[d base64EncodedStringWithOptions:0]]};
     }
+    if(![mode isEqual:@"frame"])return marsFail(@"MARS_INVALID_ARGUMENT",@"Unknown inspect mode.",NO,@"none");
+    double requested=[a[@"time"]doubleValue];
+    if(!isfinite(requested)||requested<0||requested>(double)INT64_MAX/120000)
+        return marsFail(@"MARS_INVALID_ARGUMENT",@"Time must be a finite, nonnegative timestamp in seconds.",NO,@"none");
+    BOOL cropped=a[@"width"]||a[@"height"]||a[@"x"]||a[@"y"];
+    double x=[a[@"x"]doubleValue],y=[a[@"y"]doubleValue],w=[a[@"width"]doubleValue],h=[a[@"height"]doubleValue];
+    if(cropped&&(!a[@"width"]||!a[@"height"]||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||x<0||y<0||w<=0||h<=0||floor(x)!=x||floor(y)!=y||floor(w)!=w||floor(h)!=h))
+        return marsFail(@"MARS_INVALID_ARGUMENT",@"Crop requires positive integer width and height and nonnegative integer coordinates.",NO,@"none");
     NSArray *key=nil;
     if([mode isEqual:@"frame"] && [m[@"kind"]isEqual:@"video"] && allowedFile(m[@"path"])){
         NSArray *version=fileVersion(m[@"path"]);
@@ -162,16 +195,17 @@ static Dict readEvidence(Dict m,Dict a){
             if(cached)return cached;
         }
     }
-    double actual=0;CGImageRef im=readFrame(m,[a[@"time"]doubleValue],&actual,0);
-    if(!im)return marsError(@"No frame at this timestamp. Try a nearby time.");
-    if(a[@"width"]&&a[@"height"]){
-        CGRect crop=CGRectMake([a[@"x"]intValue],[a[@"y"]intValue],[a[@"width"]intValue],[a[@"height"]intValue]);
+    double actual=0;CGImageRef im=inspectionFrame(m,requested,&actual);
+    if(!im)return marsFail(@"MARS_FRAME_UNAVAILABLE",@"No decodable frame at this timestamp. Check the media and timestamp.",NO,@"none");
+    if(cropped){
+        CGRect crop=CGRectMake(x,y,w,h);
         if(CGRectIsEmpty(crop)||!CGRectContainsRect(CGRectMake(0,0,CGImageGetWidth(im),CGImageGetHeight(im)),crop)){CGImageRelease(im);return marsError(@"Crop exceeds native pixels.");}
         CGImageRef part=CGImageCreateWithImageInRect(im,crop);CGImageRelease(im);im=part;
     }
     if(!im)return marsError(@"Unable to decode region.");
     NSData *preview=jpeg(im,1800);
-    Dict result=@{@"time":@(actual),@"width":@(CGImageGetWidth(im)),@"height":@(CGImageGetHeight(im)),@"text":ocr(im),@"_images":@[[preview base64EncodedStringWithOptions:0]?:@""]};
+    if(!preview.length){CGImageRelease(im);return marsFail(@"MARS_PREVIEW_FAILED",@"Could not encode the frame preview.",YES,@"retry");}
+    Dict result=@{@"time":@(actual),@"requested_time":@(requested),@"width":@(CGImageGetWidth(im)),@"height":@(CGImageGetHeight(im)),@"text":ocr(im),@"_images":@[[preview base64EncodedStringWithOptions:0]]};
     CGImageRelease(im);
     if(key && preview.length)remember(evidenceCache(),key,result,2*([result[@"_images"][0] length]+[result[@"text"] length]));
     return result;
