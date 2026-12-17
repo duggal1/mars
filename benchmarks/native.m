@@ -75,6 +75,19 @@ static Dict measure(Dict m){
         });
     };
     NSArray *repeated=crops(YES), *distinct=crops(NO);
+    Dict defaultFrame=readEvidence(m,@{});
+    assert(!defaultFrame[@"error"]&&[defaultFrame[@"_images"][0] length]);
+    for(Dict args in @[@{@"mode":@"invalid"},@{@"time":@(-1)},@{@"width":@10},@{@"x":@(-1),@"width":@10,@"height":@10}]){
+        Dict failure=readEvidence(m,args);
+        assert([failure[@"code"]isEqual:@"MARS_INVALID_ARGUMENT"]&&!failure[@"_images"]);
+    }
+    Dict badCrop=readEvidence(m,@{@"width":@100000,@"height":@100000});
+    assert(badCrop[@"error"]&&!badCrop[@"_images"]);
+    double duration=CMTimeGetSeconds([AVURLAsset URLAssetWithURL:file(m[@"path"]) options:nil].duration);
+    Dict endFrame=readEvidence(m,@{@"time":@(duration)});
+    assert(!endFrame[@"error"]&&[endFrame[@"_images"][0] length]&&fabs([endFrame[@"time"]doubleValue]-duration)<.102);
+    Dict pastEnd=readEvidence(m,@{@"time":@(duration+60)});
+    assert([pastEnd[@"code"]isEqual:@"MARS_FRAME_UNAVAILABLE"]&&!pastEnd[@"_images"]);
     return @{@"width":@(track.naturalSize.width),@"height":@(track.naturalSize.height),@"fps":@(track.nominalFrameRate),
         @"play_start_ms":starts,@"decoded_samples":@(samples),@"clock_progress_s":@(last-initial),@"max_clock_gap_ms":@(longest*1000),
         @"same_frame_ms":frames,@"different_crops_ms":repeated,@"different_times_ms":distinct};
