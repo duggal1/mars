@@ -9,7 +9,7 @@ static BOOL disturbed;
 static void spin(double t){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:t]];}
 // Fails if the hidden browser ever becomes frontmost or puts a window on screen.
 static void watchScreen(void){
-    pid_t group=activePage.chrome.pid;
+    pid_t group=activePages.anyObject.chrome.pid;
     if(group<=0)return;
     pid_t front=NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
     if(front==getpid()||getpgid(front)==group)disturbed=YES;
@@ -38,7 +38,7 @@ static Dict finished(Dict job,double limit){
 }
 static Str local(Str name){return [site stringByAppendingString:name];}
 static void clean(pid_t group){
-    CHECK(!activePage&&!reservation&&!recorders.count,@"state was not released");
+    CHECK(!activePages.count&&!recorders.count,@"state was not released");
     CHECK(group<=0||(kill(-group,0)&&errno==ESRCH),@"browser processes are still running");
     for(Str name in [fm() contentsOfDirectoryAtPath:cache error:nil])CHECK(![name hasPrefix:@"web-"],@"profile left behind: %@",name);
     for(Str name in [fm() contentsOfDirectoryAtPath:root error:nil])CHECK(![name hasSuffix:@".partial.mp4"],@"partial file left behind");
@@ -111,7 +111,7 @@ static Dict recording(Str name,double seconds,BOOL scroll,double minimum){
     Dict job=call(@"record",@{@"url":local(name),@"seconds":@(seconds),@"scroll":@(scroll)});
     Dict busy=call(@"record",@{@"url":local(name)});
     CHECK([busy[@"code"]isEqual:@"MARS_WEB_BUSY"],@"%@",busy);
-    until(^Dict{return activePage.chrome.pid>0?@{}:nil;},10);pid_t group=activePage.chrome.pid;
+    until(^Dict{return activePages.anyObject.chrome.pid>0?@{}:nil;},10);pid_t group=activePages.anyObject.chrome.pid;
     Dict out=finished(job,seconds+45),item=arr(out[@"items"]).firstObject;CHECK(item,@"%@",out);
     double length=[item[@"seconds"]doubleValue],fps=[item[@"frames"]intValue]/length;
     printf("%s: %d x %d, %.2f s, %.1f fps, %d dropped, %.1f MB\n",name.UTF8String,[item[@"width"]intValue],[item[@"height"]intValue],length,fps,[item[@"dropped"]intValue],[item[@"bytes"]doubleValue]/1e6);
@@ -131,16 +131,16 @@ static void recordings(double seconds,double minimum){
 }
 static void stopping(void){
     Dict job=call(@"record",@{@"url":local(@"moving.html"),@"seconds":@60});
-    CHECK(until(^Dict{return activePage.written>30?@{}:nil;},40),@"no frames");
-    pid_t group=activePage.chrome.pid;stopAllRecordings();
+    CHECK(until(^Dict{return activePages.anyObject.written>30?@{}:nil;},40),@"no frames");
+    pid_t group=activePages.anyObject.chrome.pid;stopAllRecordings();
     Dict item=arr(finished(job,20)[@"items"]).firstObject;
     CHECK([item[@"playable"]boolValue]&&[item[@"seconds"]doubleValue]>.2&&[item[@"seconds"]doubleValue]<30,@"%@",item);
     clean(group);
     job=call(@"record",@{@"url":local(@"moving.html")});call(@"job",@{@"id":job[@"id"],@"action":@"stop"});
     CHECK([finished(job,20)[@"code"]isEqual:@"MARS_CANCELLED"],@"%@",jobs[job[@"id"]]);clean(0);
     job=call(@"record",@{@"url":local(@"moving.html"),@"seconds":@60});
-    CHECK(until(^Dict{return activePage.written>5?@{}:nil;},40),@"no frames");
-    group=activePage.chrome.pid;kill(-group,SIGKILL);
+    CHECK(until(^Dict{return activePages.anyObject.written>5?@{}:nil;},40),@"no frames");
+    group=activePages.anyObject.chrome.pid;kill(-group,SIGKILL);
     CHECK([finished(job,20)[@"code"]isEqual:@"MARS_BROWSER_UNAVAILABLE"],@"%@",jobs[job[@"id"]]);clean(group);
 }
 
@@ -158,8 +158,8 @@ int main(int argc,const char **argv){
         if(!chromePath()){puts("Google Chrome is not installed. Web capture tests skipped.");return 0;}
         if(!strcmp(argv[3],"crash")){
             call(@"record",@{@"url":local(@"moving.html"),@"seconds":@60});
-            CHECK(until(^Dict{return activePage.written>5?@{}:nil;},40),@"no frames");
-            printf("%d\n",activePage.chrome.pid);fflush(stdout);kill(getpid(),SIGKILL);
+            CHECK(until(^Dict{return activePages.anyObject.written>5?@{}:nil;},40),@"no frames");
+            printf("%d\n",activePages.anyObject.chrome.pid);fflush(stdout);kill(getpid(),SIGKILL);
         }
         if(!strcmp(argv[3],"sweep")){
             CHECK([fm() contentsOfDirectoryAtPath:cache error:nil].count,@"the crash left no profile to sweep");
