@@ -47,6 +47,18 @@ static Dict checkWeb(Dict a,BOOL movie,NSURL **url,WebSize *size){
     if(!*url)return marsFail(@"MARS_URL_NOT_ALLOWED",@"Use a full http or https address without a user name or password.",NO,@"none");
     if(a[@"source"]||a[@"sources"])return marsFail(@"MARS_INVALID_ARGUMENT",@"Pass either url or a screen source, not both.",NO,@"none");
     if([a[@"system_audio"]boolValue])return marsFail(@"MARS_INVALID_ARGUMENT",@"Web recordings have no audio. Remove system_audio.",NO,@"none");
+    if((a[@"cookies"]&&![a[@"cookies"]isKindOfClass:NSArray.class])||arr(a[@"cookies"]).count>64)
+        return marsFail(@"MARS_INVALID_ARGUMENT",@"Use up to 64 cookies.",NO,@"none");
+    for(id entry in arr(a[@"cookies"])){
+        Str pair=str(entry);
+        if(pair.length>4096||![pair containsString:@"="]||[pair hasPrefix:@"="]||[pair containsString:@";"]||
+           [pair rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location!=NSNotFound||
+           [pair rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound)
+            return marsFail(@"MARS_INVALID_ARGUMENT",@"Each cookie must be a name=value string without attributes.",NO,@"none");
+    }
+    if((a[@"wait_for"]&&!str(a[@"wait_for"]).length)||(a[@"wait_timeout_ms"]&&(!a[@"wait_for"]||[a[@"wait_timeout_ms"]integerValue]<1||[a[@"wait_timeout_ms"]integerValue]>120000)))
+        return marsFail(@"MARS_INVALID_ARGUMENT",@"Supply a CSS wait_for selector and optional wait_timeout_ms from 1 to 120000.",NO,@"none");
+    if(movie&&a[@"full_page"])return marsFail(@"MARS_INVALID_ARGUMENT",@"full_page requires capture.",NO,@"none");
     double count=a[@"count"]?[a[@"count"]doubleValue]:1;
     if(!isfinite(count)||floor(count)!=count||count<1||count>1000||(movie&&count!=1))
         return marsFail(@"MARS_INVALID_ARGUMENT",movie?@"Web recording does not accept a screenshot count.":@"Use count 1 to 1000 for web screenshots.",NO,@"none");
@@ -265,7 +277,10 @@ static void sweepProfiles(void){
 @property(nonatomic) double seconds,epoch,lastTime,startedAt,shotDeadline;
 @property(nonatomic,strong) NSMutableArray<Dict> *shots;
 @property(nonatomic,copy) NSString *scheme,*target;
-@property(nonatomic) double interval;
+@property(nonatomic) double interval,waitSeconds;
+@property(nonatomic,copy) NSString *readySelector;
+@property(nonatomic,copy) NSArray *cookies;
+@property(nonatomic) BOOL fullPage;
 @end
 @implementation MarsPage
 -(int)pixelWidth{return self.size.width*self.size.scale;}
@@ -334,6 +349,15 @@ static void sweepProfiles(void){
             NSMutableArray *setup=[@[@[@"Page.enable",@{}],@[@"Inspector.enable",@{}],
                 @[@"Emulation.setDeviceMetricsOverride",@{@"width":@(self.size.width),@"height":@(self.size.height),@"deviceScaleFactor":@0,@"mobile":@NO}]]mutableCopy];
             if(self.scheme.length)[setup addObject:@[@"Emulation.setEmulatedMedia",@{@"features":@[@{@"name":@"prefers-color-scheme",@"value":self.scheme}]}]];
+            if(self.cookies.count){
+                NSMutableArray *cookies=[NSMutableArray array];
+                for(Str pair in self.cookies){
+                    NSUInteger split=[pair rangeOfString:@"="].location;
+                    [cookies addObject:@{@"url":self.url.absoluteString,@"path":@"/",@"name":[pair substringToIndex:split],@"value":[pair substringFromIndex:split+1]}];
+                }
+                [setup addObject:@[@"Network.setCookies",@{@"cookies":cookies}]];
+                self.cookies=nil;
+            }
             [self run:setup then:^{[self navigate];}];
         }];
     }];
@@ -365,6 +389,23 @@ static void sweepProfiles(void){
 -(void)loaded{
     if(!self.loading)return;
     self.loading=NO;
+    if(!self.readySelector.length){[self positionPage];return;}
+    [self limit:self.waitSeconds code:@"MARS_CAPTURE_TIMEOUT" message:@"wait_for did not become visible in time."];
+    [self checkReady];
+}
+-(void)checkReady{
+    if(self.finished)return;
+    Str selector=[[NSString alloc]initWithData:json(@[self.readySelector]) encoding:NSUTF8StringEncoding];
+    Str js=[NSString stringWithFormat:@"(()=>{try{const e=document.querySelector(...%@);return !!(e&&e.getBoundingClientRect().width&&e.getBoundingClientRect().height&&getComputedStyle(e).visibility==='visible'&&document.fonts.status==='loaded')}catch{return 'invalid'}})()",selector];
+    [self.chrome page:@"Runtime.evaluate" params:@{@"expression":js,@"returnByValue":@YES} reply:^(Dict result,Str error){
+        if(self.finished)return;
+        id value=result[@"result"][@"value"];
+        if([value isEqual:@"invalid"]){[self fail:@"MARS_INVALID_ARGUMENT" message:@"Invalid wait_for selector." retry:NO];return;}
+        if([value isEqual:@YES]){[self positionPage];return;}
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),self.queue,^{[self checkReady];});
+    }];
+}
+-(void)positionPage{
     dispatch_block_t go=^{[self limit:PageSettle then:^{if(self.movie)[self startRecording];else [self takeScreenshot];}];};
     if(!self.target.length){go();return;}
     // Bring a section into view first. A selector that matches nothing leaves the page at the top.
@@ -397,12 +438,29 @@ static void sweepProfiles(void){
         else [self fail:@"MARS_CAPTURE_TIMEOUT" message:@"The page did not return a screenshot in time." retry:YES];
     }];
     int request=++self.shotSeq;
-    [self.chrome page:@"Page.captureScreenshot" params:@{@"format":@"png"} reply:^(Dict result,Str error){
+    if(!self.fullPage){[self snapshot:request width:self.size.width height:self.size.height];return;}
+    [self.chrome page:@"Page.getLayoutMetrics" params:@{} reply:^(Dict result,Str error){
+        if(self.finished||request!=self.shotSeq)return;
+        Dict content=result[@"cssContentSize"];
+        double w=ceil([content[@"width"]doubleValue]),h=ceil([content[@"height"]doubleValue]);
+        if(error||w<1||h<1||MAX(w,h)*self.size.scale>16383||w*h*self.size.scale*self.size.scale>64000000){
+            [self fail:@"MARS_PAGE_SIZE" message:@"Cannot encode full page. Use scale 1, a narrower viewport or separate sections." retry:NO];return;
+        }
+        [self snapshot:request width:(int)w height:(int)h];
+    }];
+}
+-(void)snapshot:(int)request width:(int)width height:(int)height{
+    NSMutableDictionary *params=[@{@"format":@"png"}mutableCopy];
+    if(self.fullPage){
+        params[@"captureBeyondViewport"]=@YES;
+        params[@"clip"]=@{@"x":@0,@"y":@0,@"width":@(width),@"height":@(height),@"scale":@1};
+    }
+    [self.chrome page:@"Page.captureScreenshot" params:params reply:^(Dict result,Str error){
         if(self.finished||request!=self.shotSeq)return; // a retry superseded this request
         @autoreleasepool{
             NSData *png=error?nil:[[NSData alloc]initWithBase64EncodedString:str(result[@"data"]) options:0];
             CGImageRef image=[self decode:png];
-            if(!image||CGImageGetWidth(image)!=(size_t)self.pixelWidth||CGImageGetHeight(image)!=(size_t)self.pixelHeight){
+            if(!image||CGImageGetWidth(image)!=(size_t)width*self.size.scale||CGImageGetHeight(image)!=(size_t)height*self.size.scale){
                 if(image)CGImageRelease(image);
                 // Retry the individual frame, never the already-saved frames.
                 if(self.shotRetries++<2){
@@ -609,6 +667,8 @@ static void captureWeb(Dict a,BOOL movie,Reply done){
     if(!activePages)activePages=[NSMutableSet set];
     Dict job=startJob(movie?@"record":@"capture");Str key=job[@"id"];
     MarsPage *page=[MarsPage new];[activePages addObject:page];recorders[key]=@[page];
+    page.cookies=arr(a[@"cookies"]);page.fullPage=[a[@"full_page"]boolValue];
+    page.readySelector=str(a[@"wait_for"]);page.waitSeconds=a[@"wait_timeout_ms"]?[a[@"wait_timeout_ms"]doubleValue]/1000.:30;
     page.url=url;page.size=size;
     Str scheme=str(a[@"color_scheme"]).lowercaseString;page.scheme=[@[@"light",@"dark"]containsObject:scheme]?scheme:nil;
     page.target=str(a[@"scroll_to"]);page.interval=bounded([a[@"interval_ms"]doubleValue]/1000.,0,60);page.movie=movie;page.scroll=[a[@"scroll"]boolValue];

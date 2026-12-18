@@ -225,6 +225,7 @@ static Dict publishMovie(Str partial,Str name,Dict facts){
 }
 @end
 #include "Browser.inc"
+#include "WebBatch.inc"
 
 static BOOL isBrowser(SCWindow *w){
     return [@[@"com.google.chrome",@"com.google.chrome.canary",@"org.chromium.chromium",@"com.apple.safari",@"company.thebrowser.browser",
@@ -318,6 +319,8 @@ static void runShared(Str key,Dict a,NSArray *waiters){
     });
 }
 static void captureRaw(Dict a,BOOL movie,Reply done){
+    if(a[@"urls"]){captureBatch(a,movie,done);return;}
+    if(!a[@"url"]&&(a[@"cookies"]||a[@"wait_for"]||a[@"wait_timeout_ms"]||a[@"full_page"])){done(marsError(@"Web options require url or urls."));return;}
     if(a[@"url"]){captureWeb(a,movie,done);return;}
     if(movie||[a[@"count"]intValue]>1){captureCore(a,movie,done);return;}
     if(!shotBusy){shotBusy=[NSMutableSet set];shotNext=[NSMutableDictionary dictionary];}

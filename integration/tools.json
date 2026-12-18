@@ -1,7 +1,7 @@
 [
   {
     "name": "capture",
-    "description": "Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source, including hidden web pages (1–1000). A burst can return partial results with saved IDs and errors. Afterwards call rename with a short, clear name.",
+    "description": "Headless web screenshots support cookies, full_page, wait_for and parallel urls batches. Screenshots as lossless WebP. For a web page pass url: it loads in a hidden browser. For something already on screen pass source or sources as display:ID or window:ID. Default main display. count is successive complete frames per source, including hidden web pages (1–1000). A burst can return partial results with saved IDs and errors. Afterwards call rename with a short, clear name.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -65,6 +65,32 @@
         "interval_ms": {
           "type": "integer",
           "description": "With url and count above 1, milliseconds between frames of the same page load (0 to 60000). Default as fast as possible, up to 60 fps."
+        },
+        "cookies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Authorized session cookies as name=value strings, set on the URL host before navigation. No attributes. Never read a personal browser profile."
+        },
+        "wait_for": {
+          "type": "string",
+          "description": "Wait for a visible CSS selector and loaded fonts. Use a signed-in element for private pages."
+        },
+        "wait_timeout_ms": {
+          "type": "integer",
+          "description": "Selector timeout in ms, 1 to 120000. Default 30000."
+        },
+        "urls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Batch 1–32 URLs instead of url, four in parallel. One image each, show:false. Ordered items and errors with zero-based index, no inline previews. Cookies require one origin."
+        },
+        "full_page": {
+          "type": "boolean",
+          "description": "Capture the entire document. Use scale 1 for long pages. Limit 16383 pixels per side, 64 MP."
         }
       },
       "additionalProperties": false
@@ -137,6 +163,21 @@
         "scroll_to": {
           "type": "string",
           "description": "With url, a CSS selector such as #pricing to scroll into view before capturing. A #anchor in the url also works."
+        },
+        "cookies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Authorized session cookies as name=value strings, set on the URL host before navigation. No attributes. Never read a personal browser profile."
+        },
+        "wait_for": {
+          "type": "string",
+          "description": "Wait for a visible CSS selector and loaded fonts. Use a signed-in element for private pages."
+        },
+        "wait_timeout_ms": {
+          "type": "integer",
+          "description": "Selector timeout in ms, 1 to 120000. Default 30000."
         }
       },
       "additionalProperties": false
