@@ -17,7 +17,17 @@ xcrun clang -fobjc-arc -fblocks -arch arm64 -std=gnu17 -Os -Wall ${MARS_TEST_FLA
 # http.server looks up the machine's name before it listens, which can take many seconds. A plain TCP server does not.
 python3 -u - tests/web >"$tmp/server.log" 2>&1 <<'PY' &
 import functools,http.server,socketserver,sys
-handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=sys.argv[1])
+class Page(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != '/private':
+            return super().do_GET()
+        if self.headers.get("Cookie") != "session=test==":
+            return self.send_error(403)
+        self.send_response(200)
+        self.send_header("Content-Type","text/html")
+        self.end_headers()
+        self.wfile.write(b'<body style="margin:0;height:2700px"><script>setTimeout(()=>document.body.id="ready",1300)</script>')
+handler=functools.partial(Page,directory=sys.argv[1])
 server=socketserver.ThreadingTCPServer(("127.0.0.1",0),handler)
 server.daemon_threads=True
 print("port",server.server_address[1])

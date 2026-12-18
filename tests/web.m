@@ -74,7 +74,16 @@ static void grantChecks(void){
     Dict args=@{@"url":local(@"static.html"),@"width":@640,@"height":@480,@"scale":@1};
     storePolicy(@"claude",@[@"screen_capture",@"screen_recording"],NO);
     for(Str op in @[@"capture",@"record"])CHECK([agent(op,args)[@"code"]isEqual:@"MARS_SCOPE_NOT_AUTHORIZED"],@"%@ ran without web_capture",op);
+    Dict batch=@{@"urls":@[local(@"static.html"),local(@"private")],@"cookies":@[@"session=test=="],@"wait_for":@"#ready",@"wait_timeout_ms":@3500,@"full_page":@YES,@"width":@640};
+    CHECK([agent(@"capture",batch)[@"code"]isEqual:@"MARS_SCOPE_NOT_AUTHORIZED"],@"batch bypassed web grant");
     storePolicy(@"claude",@[@"web_capture"],NO);
+    Dict mixed=@{@"urls":@[local(@"private"),@"https://example.com"],@"cookies":@[@"session=test=="]};
+    CHECK([agent(@"capture",mixed)[@"code"]isEqual:@"MARS_INVALID_ARGUMENT"],@"accepted cross-origin cookie batch");
+    Dict result=agent(@"capture",batch);
+    Dict ok=arr(result[@"items"]).firstObject,bad=arr(result[@"errors"]).firstObject;
+    CHECK([ok[@"index"]isEqual:@1]&&[ok[@"height"]isEqual:@5400]&&[bad[@"index"]isEqual:@0]&&[bad[@"code"]isEqual:@"MARS_CAPTURE_TIMEOUT"],@"batch: %@",result);
+    CHECK(![result.description containsString:@"test=="],@"cookie leaked");
+    clean(0);
     CHECK([agent(@"capture",@{})[@"code"]isEqual:@"MARS_SCOPE_NOT_AUTHORIZED"],@"web_capture allowed the screen");
     Dict shot=agent(@"capture",args);
     CHECK([arr(shot[@"items"]).firstObject[@"width"]intValue]==640,@"%@",shot);

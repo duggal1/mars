@@ -32,12 +32,14 @@ The Mac host can start in the background. A capture stays out of your way until 
 {"url":"https://recent.design","seconds":20,"scroll":true}
 ```
 
+For authenticated pages supply authorized cookies as ["session=value"] before navigation and wait_for a visible signed-in CSS selector (wait_timeout_ms defaults to 30000). Never copy a personal profile. For full-length screenshots use full_page:true and scale:1. For parallel pages pass urls instead of url (1–32, four at once, same origin with cookies), show:false. Check indexed items and errors. If the MCP schema is stale, pipe the same JSON to `mars capture -` over stdin to keep cookies out of shell arguments.
+
 Pass `url` to `record` or `capture`. Mars loads the page in its own headless Chrome and saves the result to your library. You see no window, tab, focus change or pointer movement, and your own browser is never used. macOS Screen Recording permission is not required.
 
 - **Needs** Google Chrome on the Mac, and **Headless web recording** switched on for the agent in **Agents**.
 - **Defaults** to 1440 × 900 at Retina density. Set `width`, `height` and `scale` for other layouts.
-- **Private.** Each job gets a temporary profile that is deleted afterwards, so pages appear logged out. Only `http` and `https` addresses work, including localhost. Downloads are blocked.
-- **Limits.** One web job runs at a time. `capture` accepts `count` from 1 to 1,000 and reuses one hidden page for the burst. `deadline_ms` includes startup, loading and capture; completed frames are returned even if a later frame fails. There is no page audio yet, and some sites block headless browsers.
+- **Private.** Each job gets a temporary profile that is deleted afterwards, and starts logged out unless you supply cookies. Only `http` and `https` addresses work, including localhost. Downloads are blocked.
+- **Limits.** Independent jobs can run concurrently. `capture` accepts `count` from 1 to 1,000 and reuses one hidden page for the burst. `deadline_ms` includes startup, loading and capture; completed frames are returned even if a later frame fails. There is no page audio yet, and some sites block headless browsers.
 
 Connecting an agent also installs a hook that stops shell commands which would open, scroll or type into your browser. It prevents mistakes. It is not a security boundary.
 

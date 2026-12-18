@@ -217,6 +217,10 @@ fn execute()->Result<()>{
         "tools"=>{emit!("{}",protocol::TOOLS);Ok(())},
         _=>{
             let (op,params)=match verb{
+                "capture"|"record" if arg(1)=="-"=>{
+                    let input=io::stdin().lock().take(MAX);
+                    (verb,serde_json::from_reader(input).map_err(|e|e.to_string())?)
+                },
                 "play"|"show"=>( "present",json!({"path":fs::canonicalize(arg(1)).map_err(|e|e.to_string())?,"action":verb})),
                 "permissions"=>{
                     let act=match arg(1){""|"list"=>"list","revoke-all"=>"revokeAll","revoke"=>"revoke",_=>return Err("Use: mars permissions [list|revoke <client>|revoke-all]".into())};

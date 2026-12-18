@@ -11,6 +11,7 @@ END
  )
  grep -q '"protocolVersion":"2025-06-18"' <<< "$result"
  grep -q '"name":"capture"' <<< "$result"
+ for field in urls full_page cookies wait_for wait_timeout_ms; do grep -q "\"$field\"" <<< "$result"; done
  grep -q '"code":-32602' <<< "$result"
  [[ $(wc -l <<< "$result") -eq 3 ]]
  echo "$client stdio handshake passed"

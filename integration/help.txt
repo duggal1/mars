@@ -2,6 +2,8 @@ mars                          Open the library
 mars play ./cut.mp4           Import and play
 mars show ./frame.webp        Import and show
 mars timer 120 "Check mix"    Start a countdown
+mars capture -                Read JSON from stdin for private pages
+mars capture '{"urls":["https://example.com"],"full_page":true,"scale":1,"wait_for":"main","show":false}'
 mars capture '{"count":15}'   Gallery burst
 mars record '{"seconds":4}'   Record a clip
 mars record '{"url":"https://example.com","seconds":20,"scroll":true}'

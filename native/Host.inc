@@ -1,3 +1,4 @@
+#import <CommonCrypto/CommonDigest.h>
 // Keep all window, player and approval state on the main thread.
 // Verify the Unix peer is another invocation of this exact local executable.
 int mars_peer(int fd){
@@ -38,7 +39,7 @@ static void external(Dict request,Reply done){
             done(marsError(@"Unexpected argument format."));return;
         }
         if([v isKindOfClass:NSArray.class]){
-            if(!([k isEqual:@"sources"]||[k isEqual:@"ids"]||[k isEqual:@"names"])||[(NSArray *)v count]>1000){done(marsError(@"Unexpected list."));return;}
+            if(!([k isEqual:@"sources"]||[k isEqual:@"ids"]||[k isEqual:@"names"]||[k isEqual:@"cookies"]||[k isEqual:@"urls"])||[(NSArray *)v count]>1000){done(marsError(@"Unexpected list."));return;}
             for(id item in v)if(![item isKindOfClass:NSString.class]){done(marsError(@"Lists must contain strings."));return;}
         }
     }
@@ -48,13 +49,22 @@ static void external(Dict request,Reply done){
     if(!args[@"show"]&&[@[@"capture",@"record",@"compose"]containsObject:op]){NSMutableDictionary *m=[args mutableCopy];m[@"show"]=@NO;args=m;}
     if([op isEqual:@"record"]){NSMutableDictionary *m=[args mutableCopy];m[@"agent"]=@YES;args=m;}
     Str key=str(args[@"request_id"]).length?[client stringByAppendingString:str(args[@"request_id"])]:uuid();
+    // Keep request deduplication without retaining session cookies in the cache.
+    id identity=request;
+    if(args[@"cookies"]){
+        NSData *body=[NSJSONSerialization dataWithJSONObject:request options:NSJSONWritingSortedKeys error:nil];
+        if(!body){done(marsError(@"Invalid request."));return;}
+        unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256(body.bytes,(CC_LONG)body.length,hash);
+        identity=[NSData dataWithBytes:hash length:sizeof(hash)];
+    }
     void (^execute)(void)=^{
         Dict r=requests[key];
         if(r){
-            if(![r[@"body"]isEqual:request]){done(marsError(@"Request ID reused with different parameters."));return;}
+            if(![r[@"body"]isEqual:identity]){done(marsError(@"Request ID reused with different parameters."));return;}
             done(r[@"result"]?:marsError(@"Request still running."));return;
         }
-        requests[key]=@{@"body":request};
+        requests[key]=@{@"body":identity};
         double start=CACurrentMediaTime();
         route(op,args,^(Dict result0){
             Dict result=classify(result0,op,args);
@@ -63,7 +73,7 @@ static void external(Dict request,Reply done){
             timed[@"service_ms"]=@((CACurrentMediaTime()-start)*1000);
             mainq(^{
                 if(recentKeys.count>=12){[requests removeObjectForKey:recentKeys.firstObject];[recentKeys removeObjectAtIndex:0];}
-                requests[key]=@{@"body":request,@"result":timed};[recentKeys addObject:key];done(timed);
+                requests[key]=@{@"body":identity,@"result":timed};[recentKeys addObject:key];done(timed);
             });
         });
     };
